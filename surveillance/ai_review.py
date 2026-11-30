@@ -153,10 +153,11 @@ def record_output(doc, diseases=None, compute=False):
 		return None
 
 
-def record_from_triage(event, diseases):
-	"""Background job: the suggestions an officer has just been shown in AI triage (get_triage is a read)."""
-	if frappe.db.exists("Surveillance Event", event):
-		record_output(frappe.get_doc("Surveillance Event", event), diseases)
+def record_from_triage(event_name=None, diseases=None, **_):
+	"""Background job: the suggestions an officer has just been shown in AI triage (get_triage is a read).
+	event_name, not event: frappe.enqueue keeps "event" for itself, so the job never got it (KRCS 30 Nov 2026)."""
+	if event_name and frappe.db.exists("Surveillance Event", event_name):
+		record_output(frappe.get_doc("Surveillance Event", event_name), diseases or [])
 		frappe.db.commit()
 
 

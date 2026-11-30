@@ -20,7 +20,6 @@ import AiDataAssistant from '../pages/AiDataAssistant'
 import KnowledgeBase from '../pages/KnowledgeBase'
 import ChatbotQueryLog from '../pages/ChatbotQueryLog'
 import SurveillanceDashboard from '../pages/SurveillanceDashboard'
-import AiGovernanceDashboard from '../pages/AiGovernanceDashboard'
 import Investigations from '../pages/Investigations'
 import Response from '../pages/Response'
 import ResponseProtocols from '../pages/ResponseProtocols'
@@ -65,7 +64,6 @@ const rawRoutes = [
   { path: '/kb-document/:id', name: 'kb-document', element: KbDocumentView },   // Knowledge Base View (Word), own tab
   { path: '/dashboard', name: 'dashboard', element: byWorkspace({ full: FullDashboard, chp: ChpDashboard, officer: HqDashboard, fhw: HqDashboard, cha: HqDashboard, dataai: DataAiDashboard }) },
   { path: '/surveillance-dashboard', name: 'surveillance-dashboard', element: SurveillanceDashboard },
-  { path: '/ai-governance-dashboard', name: 'ai-governance-dashboard', element: AiGovernanceDashboard },
   { path: '/investigations', name: 'investigations', element: Investigations },
   { path: '/response', name: 'response', element: Response },
   { path: '/response-protocols', name: 'response-protocols', element: ResponseProtocols },

@@ -28,8 +28,9 @@ def _link(event):
 	return f"{base}/alerts-signals/{event}"
 
 
-def _send(recipients, subject, html, event, sms_numbers=None, sms_text=None):
-	recipients = sorted({r for r in recipients if r})
+def _send(recipients, subject, html, event, sms_numbers=None, sms_text=None, kind="signals"):
+	from surveillance.notify_prefs import allowed_emails
+	recipients = sorted(set(allowed_emails(recipients, kind)))   # without users who turned this email off (KRCS 30 Nov 2026)
 	if recipients:
 		frappe.sendmail(recipients=recipients, subject=subject, message=html,
 			reference_doctype="Surveillance Event", reference_name=event, delayed=False)
@@ -489,9 +490,9 @@ def send_escalation(event_name, reason, escalated_by):
 		)
 		_send([c.email for c in contacts], subject, html, doc.name,
 			[c.phone for c in contacts if c.phone],
-			f"KRCS ESCALATION: {disease}, {doc.sub_county}/{doc.county}. {doc.people or 0} cases, "
+			sms_text=f"KRCS ESCALATION: {disease}, {doc.sub_county}/{doc.county}. {doc.people or 0} cases, "
 			f"{doc.deaths or 0} deaths. Facility: {doc.nearest_facility or '-'}. By {officer.get('full_name') or ''}"
-			f"{', ' + officer['mobile_no'] if officer.get('mobile_no') else ''}. {_link(doc.name)}")
+			f"{', ' + officer['mobile_no'] if officer.get('mobile_no') else ''}. {_link(doc.name)}", kind="escalations")
 		team = [u.name for u in _officers(sub_county_users(doc.sub_county, doc.name))]   # not the CHAs
 		_in_app(team + moh_users(doc.region), f"Escalated to County/MOH: {doc.title}", doc.name)
 		doc.append("actions", {"at": now_datetime(), "user": "Administrator", "action": "Escalation sent",

@@ -189,7 +189,7 @@ export default function SurveillanceMap() {
       <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
         <div>
           <h2 className="text-xl font-bold text-brand-navy">Surveillance Map</h2>
-          <p className="text-sm text-gray-400">Where reported events are in Dadaab and Kalobeyei.</p>
+          <p className="text-sm text-gray-400">Where reported events are, in the sub-counties under surveillance.</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           {updatedAt && <span className="text-xs text-gray-400">Updated {formatTime(updatedAt)}</span>}

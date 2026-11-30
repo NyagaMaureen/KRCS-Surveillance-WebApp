@@ -300,7 +300,8 @@ def send_referral_to_facility(task):
 				"document_name": t.name, "subject": subject}).insert(ignore_permissions=True)
 		except Exception:
 			frappe.log_error(title="Referral notice failed", message=frappe.get_traceback())
-	emails = [u.email for u in users if u.email]
+	from surveillance.notify_prefs import allowed
+	emails = [u.email for u in users if u.email and allowed(u.name, "tasks", "email")]   # KRCS 30 Nov 2026
 	if emails:
 		frappe.sendmail(recipients=emails, subject=subject, message=html, reference_doctype=TASK, reference_name=t.name,
 			delayed=False)

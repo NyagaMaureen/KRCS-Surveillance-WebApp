@@ -40,9 +40,10 @@ def seed_sub_counties():
 
 
 @frappe.whitelist()
-def get_sub_counties(region=None):
-	"""Active sub-counties for the report form, optionally only those of one region."""
-	filters = {"is_active": 1}
+def get_sub_counties(region=None, all=0):
+	"""Active sub-counties for the report form, optionally only those of one region. all=1: also the ones no longer under
+	surveillance, for showing past data (KRCS 30 Nov 2026)."""
+	filters = {} if frappe.utils.cint(all) else {"is_active": 1}
 	if region:
 		filters["region"] = region
 	return frappe.get_all(DOCTYPE, filters=filters,

@@ -99,7 +99,7 @@ export default function ReportDetail() {
   const [loadError, setLoadError] = useState('')
   const [mode, setMode] = useState('view')
   const [subNames, setSubNames] = useState({})   // Sub County id -> name, so the page shows Lokichogio, not Turkana-Lokichogio
-  useEffect(() => { getSubCounties('').then((l) => setSubNames(Object.fromEntries(l.map((x) => [x.name, x.sub_county_name || x.name])))).catch(() => {}) }, [])
+  useEffect(() => { getSubCounties('', true).then((l) => setSubNames(Object.fromEntries(l.map((x) => [x.name, x.sub_county_name || x.name])))).catch(() => {}) }, [])
   const [editForm, setEditForm] = useState({ location_name: '', status: '', additional_notes: '', category: '', onset_date: '', region: '', sub_county: '', latitude: null, longitude: null })
   const [editAttachments, setEditAttachments] = useState([])
   const [actionError, setActionError] = useState('')

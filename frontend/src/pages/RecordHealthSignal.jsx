@@ -445,7 +445,10 @@ export default function RecordHealthSignal() {
   }
 
   useEffect(() => {
-    getList('Region', ['name', 'region_name']).then(setRegions)
+    // only regions with a sub-county under surveillance (Settings > Alert Thresholds, KRCS 30 Nov 2026)
+    Promise.all([getList('Region', ['name', 'region_name']), getSubCounties('')])
+      .then(([list, subs]) => setRegions(list.filter((r) => subs.some((s) => s.region === r.name))))
+      .catch(() => getList('Region', ['name', 'region_name']).then(setRegions))
     getList('Symptom', ['*']).then(setSymptoms)
     Promise.all([getMyProfile().catch(() => ({})), getLoggedInUserPhone()]).then(([profile, phone]) => {
       updateForm({

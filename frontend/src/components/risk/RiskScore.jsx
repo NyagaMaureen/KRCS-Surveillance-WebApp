@@ -3,11 +3,19 @@ import { useState } from 'react'
 
 /** Small "Risk 78" pill for lists. */
 
+// colour by risk level, so the riskiest stand out; the pill shows the score only, no words (KRCS 30 Nov 2026)
+const TONE = {
+  'Very high': 'bg-red-600 text-white',
+  High: 'bg-red-50 text-red-700 ring-1 ring-red-200',
+  Medium: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
+  Low: 'bg-gray-100 text-gray-900',
+}
+
 export function RiskPill({ risk }) {   // the score only, no High / Critical (KRCS 27 Nov 2026)
   if (!risk) return null
   return (
     <span title={risk.top?.length ? `Mostly: ${risk.top.join(', ')}` : undefined}
-      className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap text-gray-900">
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap ${TONE[risk.level] || TONE.Low}`}>
       Risk {risk.score}
     </span>
   )

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { UserCircle, ShieldCheck, Pencil, Bell, SlidersHorizontal, Wand2, Database, Shield, Clock, MapPin, Plus, Check, Eye, EyeOff, Search, X, Lock, MessageSquare } from 'lucide-react'
+import { UserCircle, Pencil, Bell, SlidersHorizontal, Wand2, Database, Shield, Clock, Plus, Check, Search, X, Lock, MessageSquare } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import AppShell from '../components/layout/AppShell'
 import { getCurrentUser, getMyProfile, getRegions, getRoles, updateDoc, getAlertThresholds, addDisease, saveAlertThresholds, searchIcd11, setIcd11 } from '../api/frappe'
@@ -10,6 +10,9 @@ import DataPanel from '../components/settings/DataPanel'
 import RiskWeights from '../components/risk/RiskWeights'
 import RedFlagSymptoms from '../components/risk/RedFlagSymptoms'
 import AiReviewDeadlines from '../components/risk/AiReviewDeadlines'
+import AiParts from '../components/risk/AiParts'
+import NotificationPrefs from '../components/settings/NotificationPrefs'
+import SurveillanceAreas from '../components/settings/SurveillanceAreas'
 import { listFeedback } from '../api/frappe'
 
 const TABS = [
@@ -28,7 +31,7 @@ const TABS = [
 const PAGE_TITLES = {
   profile: ['My Profile', 'Your details'],
   password: ['Change Password', 'Change the password you sign in with'],
-  notifications: ['Notifications', 'Choose which notifications you get'],
+  notifications: ['Notifications', ''],
   'ai-config': ['AI Risk Engine', 'How the risk score is worked out, which symptoms are red flags, and AI review deadlines'],
   'alert-thresholds': ['Alert Thresholds', 'Case counts that raise alerts, and the regions under surveillance'],
   data: ['Data and Database', 'Database size, background jobs and backups'],
@@ -36,32 +39,10 @@ const PAGE_TITLES = {
   feedback: ['Feedback Received', 'Feedback sent by users of the app and WhatsApp'],
 }
 
-const INITIAL_AI_FEATURES = [
-  { key: 'disease-trend-analysis', label: 'Disease trend analysis', description: 'Allow AI to analyze and summarize disease trends', enabled: true },
-  { key: 'alert-risk-assessment', label: 'Alert risk assessment', description: 'AI generates risk assessments for new alerts', enabled: true },
-  { key: 'anomaly-detection', label: 'Anomaly detection', description: 'Proactive detection of unusual patterns in data', enabled: true },
-  { key: 'report-auto-classification', label: 'Report auto-classification', description: 'Automatically classify reports by ICD-11 codes', enabled: false },
-  { key: 'outbreak-prediction', label: 'Outbreak prediction', description: 'Predictive modeling for potential outbreaks', enabled: true },
-  { key: 'natural-language-queries', label: 'Natural language queries', description: 'Allow users to query data using natural language', enabled: false },
-  { key: 'auto-generate-sops', label: 'Auto-generate SOPs', description: 'AI suggests response protocols based on alert type', enabled: false },
-  { key: 'cross-region-correlation', label: 'Cross-region correlation', description: 'Detect patterns across multiple regions', enabled: true },
-]
-
 const PRIORITY_OPTIONS = [
   { value: 'Critical', colorClass: 'text-red-700' },
   { value: 'High', colorClass: 'text-amber-600' },
   { value: 'Standard', label: 'Normal', colorClass: 'text-gray-600' },
-]
-
-const INITIAL_NOTIFICATION_PREFS = [
-  { key: 'critical-alerts', label: 'Critical alerts', description: 'Get notified for critical severity alerts', enabled: true },
-  { key: 'ai-keyword-matches', label: 'AI keyword matches', description: 'Immediate notification when watched keywords are detected', enabled: true },
-  { key: 'new-reports-region', label: 'New reports in my region', description: 'Reports submitted from your assigned region', enabled: true },
-  { key: 'verification-reminders', label: 'Verification reminders', description: 'Pending verification follow-ups', enabled: false },
-  { key: 'case-status-changes', label: 'Case status changes', description: "Updates when cases you're involved with change status", enabled: true },
-  { key: 'weekly-digest', label: 'Weekly digest', description: 'Weekly summary of surveillance activity', enabled: false },
-  { key: 'system-maintenance', label: 'System maintenance', description: 'Scheduled downtime notifications', enabled: false },
-  { key: 'ai-anomaly-reports', label: 'AI anomaly reports', description: 'When AI detects unusual patterns', enabled: true },
 ]
 
 function cleanDiseaseNameForIcd11(name) {
@@ -94,20 +75,6 @@ function useIcd11Search(query, active) {
   }, [query, active])
 
   return { results, loading, error }
-}
-
-function Toggle({ enabled, onClick }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      onClick={onClick}
-      className={['relative shrink-0 inline-flex h-7 w-12 items-center rounded-full transition-colors duration-200', enabled ? 'bg-red-600' : 'bg-gray-200'].join(' ')}
-    >
-      <span className={['inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200', enabled ? 'translate-x-6' : 'translate-x-1'].join(' ')} />
-    </button>
-  )
 }
 
 // only='profile': the My Profile page (account menu), without the tab bar
@@ -158,9 +125,6 @@ export default function Settings({ only = '' }) {
     setIcd11AddSelected(icd11AddSearch.results.length > 0 ? icd11AddSearch.results[0] : null)
   }, [icd11AddSearch.results])
 
-  const [surveillanceRegions, setSurveillanceRegions] = useState([])
-  const [addingRegion, setAddingRegion] = useState(false)
-  const [newRegionName, setNewRegionName] = useState('')
 
 
 
@@ -170,14 +134,10 @@ export default function Settings({ only = '' }) {
   const [roles, setRoles] = useState([])
   const [editing, setEditing] = useState(false)
   const [profileError, setProfileError] = useState('')
-  const [password, setPassword] = useState({ current: '', next: '', confirm: '' })
-  const [showPassword, setShowPassword] = useState({ current: false, next: false, confirm: false })
   const emptyForm = () => ({ first_name: '', middle_name: '', last_name: '', mobile_no: '' })
   const [form, setForm] = useState(emptyForm)
   const [area, setArea] = useState({})
 
-  const [aiFeatures, setAiFeatures] = useState(INITIAL_AI_FEATURES)
-  const [notificationPrefs, setNotificationPrefs] = useState(INITIAL_NOTIFICATION_PREFS)
 
   const [toast, setToast] = useState({ show: false, message: '' })
   const toastTimerRef = useRef(null)
@@ -359,18 +319,6 @@ export default function Settings({ only = '' }) {
     setIcd11AddQuery(value)
   }
 
-  function confirmAddRegion() {
-    const name = newRegionName.trim()
-    if (name) setSurveillanceRegions((prev) => [...prev, { name, active: true }])
-    setNewRegionName('')
-    setAddingRegion(false)
-  }
-
-  function cancelAddRegion() {
-    setNewRegionName('')
-    setAddingRegion(false)
-  }
-
   function startEdit() {
     setProfileError('')
     setEditing(true)
@@ -420,25 +368,12 @@ export default function Settings({ only = '' }) {
       setUser(me)
       setRegions(regionList)
       setRoles(roleList)
-      setSurveillanceRegions(regionList.map((r) => ({ name: r.region_name, active: true })))
       syncForm(me)
     })
     getMyProfile().then(setArea).catch(() => {})
     loadThresholds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  function toggleAiFeature(key) {
-    setAiFeatures((prev) => prev.map((f) => (f.key === key ? { ...f, enabled: !f.enabled } : f)))
-  }
-
-  function toggleNotificationPref(key) {
-    setNotificationPrefs((prev) => prev.map((p) => (p.key === key ? { ...p, enabled: !p.enabled } : p)))
-  }
-
-  function toggleRegion(name) {
-    setSurveillanceRegions((prev) => prev.map((r) => (r.name === name ? { ...r, active: !r.active } : r)))
-  }
 
   return (
     <AppShell>
@@ -537,102 +472,10 @@ export default function Settings({ only = '' }) {
 
           )}
 
-          {shown === 'password' && (
-          <div className="bg-white rounded-2xl border border-gray-100 p-6">
-            <div className="flex items-center gap-3 mb-6">
-              <ShieldCheck className="w-7 h-7 text-gray-900" />
-              <h3 className="text-lg font-semibold text-gray-900">Change Password</h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-1.5">Current Password</label>
-                <div className="relative">
-                  <input
-                    value={password.current}
-                    onChange={(e) => setPassword({ ...password, current: e.target.value })}
-                    type={showPassword.current ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword({ ...showPassword, current: !showPassword.current })}
-                    aria-label={showPassword.current ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-1.5">New Password</label>
-                <div className="relative">
-                  <input
-                    value={password.next}
-                    onChange={(e) => setPassword({ ...password, next: e.target.value })}
-                    type={showPassword.next ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword({ ...showPassword, next: !showPassword.next })}
-                    aria-label={showPassword.next ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-1.5">Confirm Password</label>
-                <div className="relative">
-                  <input
-                    value={password.confirm}
-                    onChange={(e) => setPassword({ ...password, confirm: e.target.value })}
-                    type={showPassword.confirm ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword({ ...showPassword, confirm: !showPassword.confirm })}
-                    aria-label={showPassword.confirm ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <button disabled className="bg-red-600/20 text-white rounded-lg px-5 py-2.5 text-sm font-semibold cursor-not-allowed">Update Password</button>
-          </div>
-          )}
         </div>
       )}
 
-      {tabOpen('notifications') && (
-        <div className="bg-white rounded-2xl border border-gray-100 p-6">
-          <div className="flex items-center gap-3 mb-2">
-            <Bell className="w-7 h-7 text-gray-900" />
-            <h3 className="text-lg font-semibold text-gray-900">Notification Preferences</h3>
-          </div>
-
-          <div className="divide-y divide-gray-100">
-            {notificationPrefs.map((pref) => (
-              <div key={pref.key} className="flex items-center justify-between gap-6 py-5">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">{pref.label}</p>
-                  <p className="text-sm text-gray-400 mt-0.5">{pref.description}</p>
-                </div>
-                <Toggle enabled={pref.enabled} onClick={() => toggleNotificationPref(pref.key)} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {tabOpen('notifications') && <NotificationPrefs />}
 
       {tabOpen('alert-thresholds') && (
         <div className="bg-white rounded-2xl border border-gray-100 p-6">
@@ -929,43 +772,7 @@ export default function Settings({ only = '' }) {
 
       {tabOpen('alert-thresholds') && (
         <div className="mt-6">
-          <div className="bg-white rounded-2xl border border-gray-100 p-6">
-            <div className="flex items-center gap-3 mb-2">
-              <MapPin className="w-7 h-7 text-gray-900" />
-              <h3 className="text-lg font-semibold text-gray-900">Active surveillance regions</h3>
-            </div>
-
-            <div className="divide-y divide-gray-100">
-              {surveillanceRegions.map((region) => (
-                <div key={region.name} className="flex items-center justify-between gap-6 py-4">
-                  <span className="border border-gray-200 rounded-2xl px-4 py-2 text-sm font-medium text-gray-900">{region.name}</span>
-                  <Toggle enabled={region.active} onClick={() => toggleRegion(region.name)} />
-                </div>
-              ))}
-            </div>
-
-            {addingRegion ? (
-              <div className="flex items-center gap-3 mt-4">
-                <input
-                  value={newRegionName}
-                  onChange={(e) => setNewRegionName(e.target.value)}
-                  onKeyUp={(e) => { if (e.key === 'Enter') confirmAddRegion() }}
-                  placeholder="Region name"
-                  autoFocus
-                  className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-200"
-                />
-                <button onClick={confirmAddRegion} className="bg-red-600 hover:bg-red-700 text-white rounded-lg px-4 py-2.5 text-sm font-semibold">Add</button>
-                <button onClick={cancelAddRegion} className="border border-gray-200 rounded-lg px-4 py-2.5 text-sm font-semibold text-gray-600">Cancel</button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setAddingRegion(true)}
-                className="flex items-center gap-2 mt-4 border border-gray-200 bg-gray-50 rounded-md px-4 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100"
-              >
-                <Plus className="w-4 h-4" /> Add Region
-              </button>
-            )}
-          </div>
+          <SurveillanceAreas />
         </div>
       )}
 
@@ -974,24 +781,8 @@ export default function Settings({ only = '' }) {
         {has('manage_alert_thresholds') && <RiskWeights />}
         {has('manage_alert_thresholds') && <RedFlagSymptoms />}
         <AiReviewDeadlines canEdit={has('settings_ai_config')} />
-        <div className="bg-white rounded-2xl border border-gray-100 p-6">
-          <div className="flex items-center gap-3 mb-2">
-            <Wand2 className="w-7 h-7 text-gray-900" />
-            <h3 className="text-lg font-semibold text-gray-900">AI Capabilities (features)</h3>
-          </div>
-
-          <div className="divide-y divide-gray-100">
-            {aiFeatures.map((feature) => (
-              <div key={feature.key} className="flex items-center justify-between gap-6 py-5">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">{feature.label}</p>
-                  <p className="text-sm text-gray-400 mt-0.5">{feature.description}</p>
-                </div>
-                <Toggle enabled={feature.enabled} onClick={() => toggleAiFeature(feature.key)} />
-              </div>
-            ))}
-          </div>
-        </div>        </div>
+        <AiParts />
+        </div>
       )}
 
       {tabOpen('data') && <DataPanel notify={showToast} />}

@@ -549,8 +549,9 @@ def notify_officer(task):
 
 def _email(user, subject, pairs, task):
 	from surveillance.notifications import _rows, _button
+	from surveillance.notify_prefs import allowed
 	email = frappe.db.get_value("User", user, "email")
-	if not email:
+	if not email or not allowed(user, "tasks", "email"):   # the user turned task emails off (KRCS 30 Nov 2026)
 		return
 	html = (f"<p>{escape_html(subject)}</p>" + _rows(pairs) + _button(_app_link(task), "Open My Tasks"))
 	frappe.sendmail(recipients=[email], subject=subject, message=html,
@@ -593,8 +594,9 @@ def send_finished(task):
 	frappe.get_doc({"doctype": "Notification Log", "for_user": t.assigned_by, "type": "Alert",
 		"document_type": "Surveillance Event", "document_name": t.event, "subject": subject}).insert(ignore_permissions=True)
 	from surveillance.notifications import _rows, _button
+	from surveillance.notify_prefs import allowed
 	email = frappe.db.get_value("User", t.assigned_by, "email")
-	if email:
+	if email and allowed(t.assigned_by, "tasks", "email"):
 		html = (f"<p>{escape_html(subject)}</p>" + _rows([("By", escape_html(get_fullname(t.assigned_to) or "")),
 			("Outcome", escape_html(t.outcome or "—"))]) + _button(f"{base}/alerts-signals/{t.event}", "Open event"))
 		frappe.sendmail(recipients=[email], subject=subject, message=html,

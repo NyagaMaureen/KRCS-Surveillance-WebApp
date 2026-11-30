@@ -210,7 +210,7 @@ export default function Channels() {
                       <h4 className="text-lg font-medium text-gray-900 mb-1">{src.label}</h4>
                       <p className="text-xs text-gray-400 mb-6 leading-relaxed">{src.description}</p>
                       <div className="grid grid-cols-3 gap-2 text-xs border-t border-gray-100 pt-4 mb-2">
-                        <div><div className="text-gray-400">Pilot sites</div><div className="font-semibold text-gray-900">{pilot}</div><div className="text-gray-400">signals · last {days} days</div></div>
+                        <div><div className="text-gray-400">Under surveillance</div><div className="font-semibold text-gray-900">{pilot}</div><div className="text-gray-400">signals · last {days} days</div></div>
                         <div><div className="text-gray-400">All areas</div><div className="font-semibold text-gray-900">{signals}</div><div className="text-gray-400">signals · last {days} days</div></div>
                         <div><div className="text-gray-400">Weeks loaded</div><div className="font-semibold text-gray-900">{weeks}</div></div>
                       </div>
@@ -226,7 +226,7 @@ export default function Channels() {
                       {signals > 0 && pilot === 0 && (
                         <div className="flex items-start gap-2 bg-blue-50 text-blue-700 text-xs rounded-lg px-3 py-2 mt-4">
                           <Info className="w-4 h-4 shrink-0" />
-                          <span>No reports from Dadaab or Kalobeyei in this period. These counts are from other areas.</span>
+                          <span>No reports from the sub-counties under surveillance in this period. These counts are from other areas.</span>
                         </div>
                       )}
                     </div>

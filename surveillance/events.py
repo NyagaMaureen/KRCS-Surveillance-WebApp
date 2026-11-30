@@ -27,10 +27,12 @@ UNCLASSIFIED = "unclassified-illness"
 NOT_OF_CONCERN = "Not a disease of concern"
 
 # Scope agreed with KRCS (Allan, 14 Oct 2026): pilot sites only, priority diseases only.
-# Both can be overridden in site config without a code change:
-#   bench --site <site> set-config review_queue_sub_counties '["Dadaab", "Fafi", "Turkana West"]'
+# Places (KRCS 30 Nov 2026): the sub-counties that are On in Settings > Alert Thresholds (Sub County "Active"), so
+# adding a region or sub-county there brings in its reports and alerts everywhere: the Review Queue, Epi Trends,
+# dashboards and reports. The old site config review_queue_sub_counties is no longer used.
+# Diseases can still be set in site config:
 #   bench --site <site> set-config review_queue_diseases '["measles", "awd-cholera", ...]'
-PILOT_SUB_COUNTIES = ["Dadaab", "Fafi", "Turkana West"]   # Dadaab camps (Fafi = Hagadera) and Kalobeyei
+PILOT_SUB_COUNTIES = ["Dadaab", "Fafi", "Turkana West"]   # only used before any Sub County exists (a new site)
 QUEUE_DISEASES = [
 	# priority diseases with a case definition
 	"afp-polio", "vhf", "mpox", "yellow-fever", "meningococcal-meningitis", "awd-cholera", "measles",
@@ -44,10 +46,23 @@ QUEUE_DISEASES = [
 ]
 
 
+def active_sub_counties():
+	"""Lower-case names of the sub-counties that are On. Read once per request or background job (a CBS sync checks
+	hundreds of reports); areas.py clears it when a switch changes."""
+	subs = getattr(frappe.local, "krcs_active_subs", None)
+	if subs is None:
+		rows = frappe.get_all("Sub County", fields=["sub_county_name", "is_active"], limit_page_length=0)
+		if rows:
+			subs = {(r.sub_county_name or "").strip().lower() for r in rows if r.is_active and (r.sub_county_name or "").strip()}
+		else:
+			subs = {x.strip().lower() for x in PILOT_SUB_COUNTIES}
+		frappe.local.krcs_active_subs = subs
+	return set(subs)
+
+
 def _scope():
-	subs = frappe.conf.get("review_queue_sub_counties") or PILOT_SUB_COUNTIES
 	diseases = frappe.conf.get("review_queue_diseases") or QUEUE_DISEASES
-	return {x.strip().lower() for x in subs}, set(diseases)
+	return active_sub_counties(), set(diseases)
 
 
 def in_scope(disease, sub_county, source=None):
@@ -530,9 +545,15 @@ def sync_cbs_signals(signals):
 			continue
 		seen.add(s["ref"])
 		upsert_signal({**s, "source": "CBS"})
-	stale = frappe.get_all("Surveillance Signal", filters={"source": "CBS", "signal_date": [">=", since]}, pluck="ref")
-	for ref in set(stale) - seen:
-		remove_signal("CBS", ref)
+	# gone from CBS (dismissed, test or deleted): removed. A signal from a sub-county that was turned off is kept:
+	# past data stays (KRCS 30 Nov 2026)
+	stale = frappe.get_all("Surveillance Signal", filters={"source": "CBS", "signal_date": [">=", since]},
+		fields=["ref", "disease", "sub_county"])
+	on = active_sub_counties()
+	for s in stale:
+		turned_off = bool((s.sub_county or "").strip()) and s.sub_county.strip().lower() not in on
+		if s.ref not in seen and not turned_off:
+			remove_signal("CBS", s.ref)
 	frappe.db.commit()
 	return len(seen)
 

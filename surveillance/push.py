@@ -24,6 +24,9 @@ def on_notification(doc, method=None):
 		return
 	if not frappe.db.exists("Push Device", {"user": doc.for_user}):
 		return
+	from surveillance.notify_prefs import allowed, kind_of
+	if not allowed(doc.for_user, kind_of(doc.document_type, doc.subject), "push"):   # turned off by the user (KRCS 30 Nov 2026)
+		return
 	frappe.enqueue("surveillance.push.send", queue="short", enqueue_after_commit=True,
 		user=doc.for_user, subject=doc.subject, doctype=doc.document_type, docname=doc.document_name)
 

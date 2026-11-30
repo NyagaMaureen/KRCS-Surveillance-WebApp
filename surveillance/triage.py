@@ -113,6 +113,18 @@ def _calls(doc):
 	return out
 
 
+def _cbs_calls(doc, calls):
+	"""{signal: {reached, noAnswer, last}} for the event's CBS cases: the CHA or officer records the call to the CBS
+	volunteer like a CHP's (KRCS 30 Nov 2026). Not needed to confirm: the volunteer's contact may not be available."""
+	out = {}
+	for s in frappe.get_all("Surveillance Signal", filters={"event": doc.name, "source": "CBS"}, fields=["name", "check_reached"]):
+		tries = calls.get(s.name, [])
+		reach = [a for a in tries if a["outcome"] == "Reached"]
+		out[s.name] = {"reached": s.check_reached == "Yes", "noAnswer": sum(1 for a in tries if a["outcome"] == "No answer"),
+			"last": reach[-1] if reach else None}
+	return out
+
+
 def _reporter(cr):
 	user = cr.reported_by if cr.reported_by and frappe.db.exists("User", cr.reported_by) else None
 	role = frappe.db.get_value("User", user, "primary_role") if user else None
@@ -373,11 +385,11 @@ def get_triage(event):
 			"reports": reports, "reachedAny": any(r["reached"] for r in reports), "confirmed": False, "queueDiseases": [],
 			"diseases": [], "conflict": None, "current": None, "canAct": False, "canChoose": False,
 			"canVerify": can_verify(), "isCha": True, "verified": verified, "verificationDone": verification_done(doc), "locked": locked,
-			"tryChaAfter": TRY_CHA_AFTER}
+			"tryChaAfter": TRY_CHA_AFTER, "cbsCalls": _cbs_calls(doc, calls)}
 	queue = _queue_diseases()
 	diseases, conflict = _event_diseases(reports, queue)
 	if diseases and doc.status in ("New", "Verified"):   # the AI output's audit record (AUD-01)
-		frappe.enqueue("surveillance.ai_review.record_from_triage", queue="short", event=doc.name,
+		frappe.enqueue("surveillance.ai_review.record_from_triage", queue="short", event_name=doc.name,
 			diseases=[{k: d.get(k) for k in ("key", "name", "level", "probability")} for d in diseases[:5]])
 	top = diseases[0]["key"] if diseases else None
 	return {
@@ -392,7 +404,7 @@ def get_triage(event):
 		"canAct": has_capability("act_on_events"), "canChoose": has_capability(VERIFY) and 3 in allowed_steps(),
 		"canVerify": can_verify(), "isCha": False, "verified": verified,
 		"verificationDone": verification_done(doc), "locked": locked,
-		"tryChaAfter": TRY_CHA_AFTER,
+		"tryChaAfter": TRY_CHA_AFTER, "cbsCalls": _cbs_calls(doc, calls),
 	}
 
 
@@ -406,17 +418,20 @@ def log_call(event, signal, outcome):
 		frappe.throw(_("This event is closed."))
 	_check_unlocked(doc)
 	sig = frappe.db.get_value("Surveillance Signal", signal, ["name", "event", "source", "ref"], as_dict=True)
-	if not sig or sig.event != doc.name or sig.source != "Field":
+	if not sig or sig.event != doc.name or sig.source not in ("Field", "CBS"):
 		frappe.throw(_("This report is not part of this event."))
 	if outcome not in ("reached", "no_answer"):
 		frappe.throw(_("Unknown call outcome."))
-	cr = frappe.get_doc("Case Report", sig.ref)
-	who = _reporter(cr)["name"]
+	if sig.source == "CBS":   # a CBS case: the call to the CBS volunteer (KRCS 30 Nov 2026); no name is stored
+		who, ref = "CBS volunteer", f"CBS case {sig.ref}"
+	else:
+		cr = frappe.get_doc("Case Report", sig.ref)
+		who, ref = _reporter(cr)["name"], cr.name
 	if outcome == "reached":
 		frappe.db.set_value("Surveillance Signal", sig.name, {"check_reached": "Yes", "check_status": "Unconfirmed",
 			"checked_by": frappe.session.user, "checked_on": now_datetime()}, update_modified=False)
 	doc.append("actions", {"at": now_datetime(), "user": frappe.session.user,
-		"action": CALL_REACHED if outcome == "reached" else CALL_NO_ANSWER, "note": f"{sig.name} | {who} ({cr.name})"})
+		"action": CALL_REACHED if outcome == "reached" else CALL_NO_ANSWER, "note": f"{sig.name} | {who} ({ref})"})
 	if doc.status == "New" and not any(a.action == "Verification started" for a in doc.actions):
 		doc.append("actions", {"at": now_datetime(), "user": frappe.session.user, "action": "Verification started",
 			"note": "Reporter called"})

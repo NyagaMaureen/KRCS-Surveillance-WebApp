@@ -877,57 +877,6 @@ export const listHelpResources = (kind) => callMethod(`/api/method/surveillance.
 export const saveHelpResource = (resource) => callMethodPost('/api/method/surveillance.help_faqs.save_resource', { resource: JSON.stringify(resource) })
 export const deleteHelpResource = (id) => callMethodPost('/api/method/surveillance.help_faqs.delete_resource', { id })
 
-/*
-|--------------------------------------------------------------------------
-| AI Governance & Monitoring Dashboard (Data & AI Administrator)
-|--------------------------------------------------------------------------
-|
-| Backed by mock data for now. Each function resolves the exact shape the
-| AiGovernanceDashboard page expects, so swapping in real data later just
-| means replacing the function body with a fetch/getList call that
-| resolves to the same shape - no changes needed in the page.
-*/
-
-const MOCK_AI_GOVERNANCE_STATS = [
-  { key: 'models_in_service', label: 'Models in service', value: '4', icon: 'Sparkles' },
-  { key: 'avg_accuracy', label: 'Avg. accuracy', value: '88%', icon: 'LineChart' },
-  { key: 'human_override_rate', label: 'Human override rate', value: '12%', icon: 'ThumbsDown' },
-  { key: 'since_last_retrain', label: 'Since last retrain', value: '9 Days', icon: 'RefreshCw' },
-]
-
-const MOCK_MODEL_REGISTRY = [
-  { name: 'Signal Extraction (NLP/NER)', version: 'v2.3', status: 'Production', accuracy: 91, precision: 0.89, recall: 0.86, drift: 'Low', lastRetrained: '2026-06-14' },
-  { name: 'Alert Risk Scoring', version: 'v1.8', status: 'Production', accuracy: 88, precision: 0.85, recall: 0.90, drift: 'Low', lastRetrained: '2026-05-30' },
-  { name: 'Anomaly Detection', version: 'v3.1', status: 'Production', accuracy: 84, precision: 0.80, recall: 0.87, drift: 'Moderate', lastRetrained: '2026-07-02' },
-  { name: 'Outbreak Forecasting', version: 'v1.9', status: 'Shadow', accuracy: 79, precision: 0.76, recall: 0.82, drift: 'Monitoring', lastRetrained: '2026-07-18' },
-]
-
-const MOCK_CONFIDENCE_DISTRIBUTION = {
-  labels: ['50-60%', '60-70%', '70-80%', '80-90%', '90-100%'],
-  data: [12, 24, 41, 58, 33],
-}
-
-const MOCK_COMPOSITE_PERFORMANCE = {
-  labels: ['Accuracy', 'Precision', 'Recall', 'Timeliness', 'Explainability'],
-  data: [88, 85, 87, 90, 72],
-}
-
-export async function getAiGovernanceStats() {
-  return MOCK_AI_GOVERNANCE_STATS
-}
-
-export async function getModelRegistry() {
-  return MOCK_MODEL_REGISTRY
-}
-
-export async function getConfidenceDistribution() {
-  return MOCK_CONFIDENCE_DISTRIBUTION
-}
-
-export async function getCompositePerformance() {
-  return MOCK_COMPOSITE_PERFORMANCE
-}
-
 // --- Reference data lookups (Region, Symptom) — always readable regardless of role ---
 let referenceLabelsCache = null
 export async function getReferenceLabels() {
@@ -1010,8 +959,9 @@ export async function setSuspectedDisease(report, disease) {
   })
 }
 
-export async function getSubCounties(region) {
-  const r = await fetch('/api/method/surveillance.locations.get_sub_counties?region=' + encodeURIComponent(region || ''), { credentials: 'include' })
+// all: also sub-counties no longer under surveillance, for past data (KRCS 30 Nov 2026)
+export async function getSubCounties(region, all = false) {
+  const r = await fetch('/api/method/surveillance.locations.get_sub_counties?region=' + encodeURIComponent(region || '') + (all ? '&all=1' : ''), { credentials: 'include' })
   const d = await r.json()
   return d.message || []
 }
@@ -1482,6 +1432,26 @@ export async function getMyAccount() {
 
 export async function updateMyProfile(changes) {
   return callMethodPost('/api/method/surveillance.chp.update_my_profile', changes)
+}
+
+// each user's notification choices: email and phone per kind; the bell keeps everything (KRCS 30 Nov 2026)
+export async function getMyNotificationPrefs() {
+  return callMethod('/api/method/surveillance.notify_prefs.get_my_prefs')
+}
+export async function setMyNotificationPref(kind, channel, on) {
+  return callMethodPost('/api/method/surveillance.notify_prefs.set_my_pref', { kind, channel, on: on ? 1 : 0 })
+}
+// areas under surveillance: regions and their sub-counties (Settings > Alert Thresholds, KRCS 30 Nov 2026)
+const AREAS = '/api/method/surveillance.areas.'
+export const getAreas = () => callMethod(`${AREAS}get_areas`)
+export const addRegion = (regionName) => callMethodPost(`${AREAS}add_region`, { region_name: regionName })
+export const addSubCounty = (v) => callMethodPost(`${AREAS}add_sub_county`, { region: v.region, sub_county_name: v.name, county: v.county, latitude: v.lat, longitude: v.lng })
+export const findLocation = (name, county) => callMethod(`${AREAS}find_location?sub_county_name=${encodeURIComponent(name || '')}&county=${encodeURIComponent(county || '')}`)
+export const updateSubCounty = (id, lat, lng) => callMethodPost(`${AREAS}update_sub_county`, { sub_county: id, latitude: lat, longitude: lng })
+export const setAreaActive = ({ subCounty, region, active }) => callMethodPost(`${AREAS}set_active`, { sub_county: subCounty || null, region: region || null, active: active ? 1 : 0 })
+// the AI parts and whether each is in use (AI Risk Engine page)
+export async function getAiParts() {
+  return callMethod('/api/method/surveillance.ai_status.get_ai_parts')
 }
 
 export async function changeMyPassword(oldPassword, newPassword) {

@@ -173,7 +173,7 @@ export default function Reports() {
   useEffect(() => {
     getReferenceLabels().then((labels) => setRegions(labels.regions || {}))
     getDiseaseOptions().then(setDiseaseOptions)
-    getSubCounties('').then(setSubCounties).catch(() => {})
+    getSubCounties('', true).then(setSubCounties).catch(() => {})   // past reports can be from a sub-county now turned off
     getMyArea().then(setArea).catch(() => {})
     getUnitOptions().then(setUnits).catch(() => {})
   }, [])

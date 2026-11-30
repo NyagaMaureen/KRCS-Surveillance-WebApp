@@ -278,7 +278,7 @@ export default function DataExplorer() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4">
           <label className="inline-flex items-center gap-2 text-sm text-gray-900">
             <input type="checkbox" checked={!!draft.pilot_only} onChange={(e) => setDraft({ ...draft, pilot_only: e.target.checked ? 1 : 0 })} className="h-4 w-4 accent-red-600" />
-            Pilot sites only (Dadaab and Kalobeyei regions: Dadaab, Fafi, Liboi, Lokichogio, Turkana West)
+            Sub-counties under surveillance only{options?.subCounties?.length ? ` (${options.subCounties.map((s) => s.value).join(', ')})` : ''}
           </label>
           <div className="flex items-center gap-3">
             {filtersOn && (

@@ -639,7 +639,8 @@ function answerNote(q, open = true) {
   return open ? 'Not asked yet' : 'Not asked'
 }
 
-function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, onCall, onAnswer, onChanged, isCha }) {
+// part: 'call' (tab 1, the call) or 'symptoms' (tab 2, ask about the symptoms) (Elizabeth, 30 Nov 2026)
+function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, onCall, onAnswer, onChanged, isCha, part = 'call' }) {
   const rep = r.reporter || {}
   const [mediaOpen, setMediaOpen] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -679,10 +680,16 @@ function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, on
           </p>
         </div>
       </div>
-      {/* step 1: the call, in plain words (KRCS 20 Nov 2026: Reached / No answer was not clear to CHAs) */}
-      <div className="border-b border-gray-100 p-4">
+      {mediaOpen && (
+        <div className="border-b border-gray-100 p-4">
+          <SignalMedia eventId={eventId} signalId={r.signal} media={media} canAct={canAct} report={r.ref} onChanged={onChanged} />
+        </div>
+      )}
+      {/* tab 1: the call, in plain words (KRCS 20 Nov 2026: Reached / No answer was not clear to CHAs) */}
+      {part === 'call' && (<>
+      <div className="p-4">
         <p className="text-sm font-bold text-gray-900">
-          1. Call {first}{rep.phone ? <> on <a href={`tel:${rep.phone}`} className={`inline-flex items-center gap-1 tabular-nums text-red-700 hover:underline rounded ${FOCUS}`}><Phone className="w-3.5 h-3.5" aria-hidden="true" />{rep.phone}</a></> : ''}
+          Call {first}{rep.phone ? <> on <a href={`tel:${rep.phone}`} className={`inline-flex items-center gap-1 tabular-nums text-red-700 hover:underline rounded ${FOCUS}`}><Phone className="w-3.5 h-3.5" aria-hidden="true" />{rep.phone}</a></> : ''}
         </p>
         {!rep.phone && <p className="text-sm text-gray-700">No phone number on the report. Reach {first} another way, for example through the CHU.</p>}
         {r.reached ? (
@@ -707,20 +714,19 @@ function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, on
           </>
         )}
       </div>
-      {mediaOpen && (
-        <div className="border-b border-gray-100 p-4">
-          <SignalMedia eventId={eventId} signalId={r.signal} media={media} canAct={canAct} report={r.ref} onChanged={onChanged} />
-        </div>
-      )}
       {!isCha && r.tryCha?.length > 0 && (
         <div className="m-4 mb-0 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
           <span>Still not reached. Try the CHA of {r.unit}: {r.tryCha.map((c) => `${c.name}${c.phone ? `, ${c.phone}` : ''}`).join('; ')}.</span>
         </div>
       )}
+      {!isCha && r.tryCha?.length > 0 && <div className="h-4" />}
+      </>)}
+      {/* tab 2: ask about the symptoms */}
+      {part === 'symptoms' && (
       <div className="p-4">
-        <p className="text-sm font-bold text-gray-900">2. Ask {first} about these symptoms</p>
-        {canAnswer && !r.reached && <p className="mb-1 text-sm text-gray-700">These open once you have spoken to {first}.</p>}
+        <p className="text-sm font-bold text-gray-900">Ask {first} about these symptoms</p>
+        {canAnswer && !r.reached && <p className="mb-1 text-sm text-gray-700">{r.noAnswer >= tries ? `${first} did not answer after ${tries} tries, so there is nothing to ask.` : `These open once you have spoken to ${first} (tab 1).`}</p>}
         {r.questions.length === 0 ? (
           <p className="text-sm text-gray-700">No extra symptoms to ask about. Add one below if the reporter mentions it.</p>
         ) : (
@@ -763,6 +769,7 @@ function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, on
           <button type="button" onClick={() => setAdding(true)} className={`mt-3 text-sm font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>+ Add another symptom the reporter mentions</button>
         ))}
       </div>
+      )}
     </div>
   )
 }
@@ -815,7 +822,7 @@ function loadTriage(id, fresh = false) {
 // Tabs with a curved top, the open one joined to the page below (Elizabeth, 19 Nov 2026)
 function CurvedTabs({ label, tabs, value, onChange }) {
   return (
-    <div role="tablist" aria-label={label} className="mb-6 flex gap-1 overflow-x-auto border-b border-gray-300">
+    <div role="tablist" aria-label={label} className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-gray-300">
       {tabs.map((t) => {
         const on = t.key === value
         return (
@@ -839,7 +846,7 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
   const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(false)
   const [busyKey, setBusyKey] = useState('')
-  const [vtab, setVtab] = useState('reporter')   // 1. check with the reporter · 2. questions about this signal
+  const [vtab, setVtab] = useState('call')   // 1. call the reporter · 2. ask about the symptoms · 3. questions about this signal (Elizabeth, 30 Nov 2026)
   const [discarding, setDiscarding] = useState(false)
   const load = useCallback(() => getTriage(event.id).then((d) => { triageCache.set(event.id, { at: Date.now(), p: Promise.resolve(d) }); setData(d) })
     .catch((e) => setFailed(e.message || 'Could not load the reports.')), [event.id])
@@ -857,6 +864,7 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
   const tries = data?.tryChaAfter || 3
   const waiting = reports.filter((r) => !r.reached && r.noAnswer < tries)
   const unanswered = questions.filter((q) => !q.answer)
+  const symptomsLeft = reports.filter((r) => r.reached).reduce((n, r) => n + r.questions.filter((q) => !q.answer).length, 0)
   const ready = waiting.length === 0 && unanswered.length === 0
 
   async function call(r, outcome) {
@@ -880,7 +888,7 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
   if (!data) return <div className={card}><PanelHeader title="Verification" /><p className="text-sm text-gray-700">Loading the reports…</p></div>
 
   // nothing to do here (verified, or not this user's step): the short read-only view (KRCS 23 Nov 2026)
-  if (!editable) return <VerifiedCompact inv={inv} reports={reports} cbs={cbs} next={next} onNext={onNext} />
+  if (!editable) return <VerifiedCompact inv={inv} reports={reports} cbs={cbs} cbsCalls={data.cbsCalls} next={next} onNext={onNext} />
 
   const left = [
     waiting.length ? `speak to ${waiting.map((r) => _firstName(r.reporter?.name)).join(', ')} (or try ${tries} times with no answer)` : null,
@@ -889,7 +897,7 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
 
   return (
     <div className={card}>
-      <PanelHeader title="Verification" sub="Call each reporter and check the symptoms with them, then answer the questions about this signal. Everything you record is saved on the report." />
+      <PanelHeader title="Verification" />
       {inv.verified && (
         <p className="mb-5 rounded-lg border border-emerald-300 px-4 py-3 text-sm text-gray-900">
           <span className="font-semibold text-emerald-800">✓ Verified</span> by <span className="font-semibold">{inv.verified.by || '—'}</span> on {fmtDateTime(inv.verified.on)}.
@@ -898,11 +906,18 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
       )}
 
       <CurvedTabs label="Verification" value={vtab} onChange={setVtab} tabs={[
-        { key: 'reporter', label: '1. Check with the reporter', done: reports.length > 0 && waiting.length === 0 },
-        { key: 'questions', label: '2. Questions about this signal', done: questions.length > 0 && unanswered.length === 0 },
+        { key: 'call', label: '1. Call the reporter', done: reports.length > 0 && waiting.length === 0 },
+        { key: 'symptoms', label: '2. Ask about the symptoms', done: reports.length > 0 && waiting.length === 0 && symptomsLeft === 0 },
+        { key: 'questions', label: '3. Questions about this signal', done: questions.length > 0 && unanswered.length === 0 },
       ]} />
+      {/* what to do on this tab, in one line (KRCS 30 Nov 2026: the long sentence at the top was too much) */}
+      <p className="-mt-2 mb-4 text-sm text-gray-900">{{
+        call: 'Call each reporter and say whether you spoke to them.',
+        symptoms: 'Ask each reporter you spoke to about these symptoms.',
+        questions: 'Answer these questions about the signal, then confirm.',
+      }[vtab]}</p>
 
-      {vtab === 'reporter' && (
+      {vtab === 'call' && (
       <>
       <div className="space-y-3">
         {reports.map((r) => (
@@ -914,12 +929,32 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
             <p className="text-sm font-semibold text-gray-900">CBS case {sg.ref || '—'} <span className="font-normal text-gray-700">· CBS volunteer</span></p>
             <p className="mt-0.5 text-sm text-gray-900">{[sg.reported, sg.people ? countLabel(sg.people) : null, sg.area].filter(Boolean).join(' · ') || '—'}</p>
             <div className="mt-2 text-sm"><CbsContact signal={sg} canAct={canVerify} /></div>
+            <CbsCall c={data.cbsCalls?.[sg.id]} tries={tries} busy={busy} canAct={editable} onCall={(outcome) => call({ signal: sg.id }, outcome)} />
           </div>
         ))}
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-5">
         <p className="text-sm text-gray-700">{editable && waiting.length ? `Still to do here: speak to ${waiting.map((r) => _firstName(r.reporter?.name)).join(', ')}, or try ${tries} times with no answer.` : ''}</p>
-        <button type="button" onClick={() => setVtab('questions')} className={`${BTN} ${PRIMARY} ${FOCUS}`}>Next →</button>
+        <button type="button" onClick={() => setVtab('symptoms')} className={`${BTN} ${PRIMARY} ${FOCUS}`}>Next →</button>
+      </div>
+      </>
+      )}
+
+      {vtab === 'symptoms' && (
+      <>
+      <div className="space-y-3">
+        {reports.map((r) => (
+          <TriageReporter key={r.ref} part="symptoms" r={{ ...r, tryChaAfter: tries }} eventId={event.id} canAct={editable} open={open} busy={busy} busyKey={busyKey}
+            canAnswer={editable} onCall={call} onAnswer={answerSymptom} onChanged={load} isCha={isCha} />
+        ))}
+        {reports.length === 0 && <p className="text-sm text-gray-700">No field reports to ask about.</p>}
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-5">
+        <button type="button" onClick={() => setVtab('call')} className={`text-sm font-medium text-gray-700 hover:text-gray-900 underline underline-offset-2 rounded ${FOCUS}`}>← Back to the call</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-gray-700">{editable && symptomsLeft ? `${symptomsLeft} symptom${symptomsLeft === 1 ? '' : 's'} not asked yet.` : ''}</p>
+          <button type="button" onClick={() => setVtab('questions')} className={`${BTN} ${PRIMARY} ${FOCUS}`}>Next →</button>
+        </div>
       </div>
       </>
       )}
@@ -942,7 +977,7 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
       </table>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={() => setVtab('reporter')} className={`text-sm font-medium text-gray-700 hover:text-gray-900 underline underline-offset-2 rounded ${FOCUS}`}>← Back to the reporter</button>
+        <button type="button" onClick={() => setVtab('symptoms')} className={`text-sm font-medium text-gray-700 hover:text-gray-900 underline underline-offset-2 rounded ${FOCUS}`}>← Back to the symptoms</button>
         {editable && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm text-gray-700">
@@ -975,7 +1010,36 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
 // What Verification found, read only and short (KRCS 23 Nov 2026): who verified and whom they spoke to, the
 // symptoms asked on the call (first 3, then the rest) and the answer to each question about the signal.
 const _redFlagQ = (q) => q.redFlag ?? String(q.kind || '').toLowerCase().includes('red')
-function VerifiedCompact({ inv, reports, cbs = [], next, onNext }) {
+// the call to a CBS volunteer, recorded like a CHP's (KRCS 30 Nov 2026); not needed to confirm
+function CbsCall({ c, tries, busy, canAct, onCall }) {
+  if (!c) return null
+  if (c.reached) {
+    return (
+      <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
+        <Check className="w-4 h-4" aria-hidden="true" />You spoke to the CBS volunteer{c.last ? ` ${relTime(c.last.at)}${c.last.by ? ` (${c.last.by})` : ''}` : ''}
+      </p>
+    )
+  }
+  return (
+    <div className="mt-2">
+      <p className="text-sm text-gray-900">
+        {c.noAnswer >= tries ? `The CBS volunteer did not answer after ${tries} tries. You can go on without them.`
+          : c.noAnswer ? `The CBS volunteer did not answer (${c.noAnswer} of ${tries} tries). Call again, then say what happened.`
+            : 'Did you speak to the CBS volunteer?'}
+      </p>
+      {canAct && c.noAnswer < tries && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={() => onCall('reached')} className={`${BTN} ${PRIMARY} ${FOCUS} px-3 py-1.5`}>Yes, I spoke to them</button>
+          <button type="button" disabled={busy} onClick={() => onCall('no_answer')} className={`${BTN} ${SECONDARY} ${FOCUS} px-3 py-1.5`}>
+            {c.noAnswer ? 'No answer again' : 'No, they did not answer'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function VerifiedCompact({ inv, reports, cbs = [], cbsCalls = {}, next, onNext }) {
   const questions = (inv.questions || []).filter((q) => q.stage === 'CHA')
   const one = reports.length === 1 ? reports[0] : null
   const TH = 'w-2/5 border border-gray-200 bg-gray-50 px-3 py-2.5 text-left align-top font-bold text-gray-900'
@@ -1011,7 +1075,10 @@ function VerifiedCompact({ inv, reports, cbs = [], next, onNext }) {
             )
           })}
           {cbs.map((sg) => (
-            <tr key={sg.id}><th scope="row" className={TH}>CBS case {sg.ref || '—'}</th><td className={TD}>Checked through CBS (the volunteer's contact is in CBS)</td></tr>
+            <tr key={sg.id}><th scope="row" className={TH}>CBS case {sg.ref || '—'}</th><td className={TD}>{
+              cbsCalls?.[sg.id]?.reached ? 'Spoke to the CBS volunteer'
+                : cbsCalls?.[sg.id]?.noAnswer ? `The CBS volunteer did not answer after ${cbsCalls[sg.id].noAnswer} ${cbsCalls[sg.id].noAnswer === 1 ? 'try' : 'tries'}`
+                  : "Checked through CBS (the volunteer's contact is in CBS)"}</td></tr>
           ))}
           {questions.map((q) => {
             const red = q.answer === 'Yes' && _redFlagQ(q)
