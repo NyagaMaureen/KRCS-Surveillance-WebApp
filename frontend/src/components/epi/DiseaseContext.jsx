@@ -5,7 +5,7 @@ import { FOCUS } from './TrendChart'
 
 // Epi Trends: what rainfall, water and sanitation and population mean for one disease in each sub-county,
 // with the next step. Same fixed rules as the event page (surveillance/context.py).
-export default function DiseaseContext({ disease, subCounty, startOpen }) {
+export default function DiseaseContext({ disease, subCounty, risePlaces = [], startOpen }) {
   const [open, setOpen] = useState(!!startOpen)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -14,11 +14,11 @@ export default function DiseaseContext({ disease, subCounty, startOpen }) {
     if (!open || !disease || disease === 'unclassified-illness') return
     let cancelled = false
     setData(null)
-    getDiseaseContext(disease, subCounty)
+    getDiseaseContext(disease, subCounty || risePlaces.join('|'))
       .then((d) => { if (!cancelled) { setData(d); setError('') } })
       .catch((e) => { if (!cancelled) setError(e.message || 'Could not load context') })
     return () => { cancelled = true }
-  }, [open, disease, subCounty])
+  }, [open, disease, subCounty, risePlaces.join('|')])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!disease || disease === 'unclassified-illness') return null
   if (!open) {
@@ -35,7 +35,12 @@ export default function DiseaseContext({ disease, subCounty, startOpen }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-[15px] font-bold text-gray-900">Context for {data?.diseaseName || 'this disease'}</h3>
-          <p className="mt-0.5 text-sm text-gray-900">What the conditions in each sub-county mean for this disease, and what to check next.{data?.notShown ? ` ${data.notShown}` : ''}</p>
+          <p className="mt-0.5 text-sm text-gray-900">
+            {subCounty ? 'What the conditions in this sub-county mean for this disease, and what to check next.'
+              : risePlaces.length ? `For the sub-count${risePlaces.length === 1 ? 'y' : 'ies'} where a rise was flagged in this period. What the conditions there mean for this disease, and what to check next. To see another sub-county, choose it in the sub-county list at the top.`
+              : 'No rise was flagged in this period, so every sub-county in your area is shown. What the conditions in each mean for this disease, and what to check next.'}
+            {data?.notShown ? ` ${data.notShown}` : ''}
+          </p>
         </div>
         {!startOpen && <button type="button" onClick={() => setOpen(false)} className={`shrink-0 rounded text-sm text-gray-700 underline underline-offset-2 ${FOCUS}`}>Hide</button>}
       </div>

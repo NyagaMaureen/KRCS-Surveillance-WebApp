@@ -142,6 +142,8 @@ def get_tab(report, from_date=None, to_date=None):
 	res = {k: v for k, v in out.items() if k in keep}
 	if report == "R40":   # the integrations table is the point of this tab
 		res["table"] = out["detail"]["tables"][0]
+	if report in ("R40", "R40b"):   # the errors, word for word with what they mean (KRCS 30 Nov 2026)
+		res["errors"] = next((t for t in out["detail"]["tables"] if t["key"] == "errors"), None)
 	return res
 
 
@@ -150,6 +152,10 @@ KEY_MEASURES = [("accuracy", "Accuracy"), ("top3_accuracy", "Right disease in to
 	("weighted_f1", "Weighted F1"), ("priority_recall_top3", "Priority diseases found (top 3)"), ("wer", "Word error rate"),
 	("cer", "Character error rate"), ("symptoms_found", "Symptoms found")]
 PERCENT = {"accuracy", "top3_accuracy", "priority_recall_top3", "wer", "cer", "symptoms_found"}
+# baselines from the system design, section 7 (proposed, to confirm with the Public Health Specialist). 7.4 asks for
+# overall accuracy/F1 of 80% (weighted F1 is the overall one) and recall of 90% for epidemic-prone diseases such as
+# cholera, judged on the first suggestion; the rest are extra measures, not in the SRS (KRCS 30 Nov 2026)
+TARGETS = {"accuracy": "≥ 80%", "weighted_f1": "≥ 0.80", "wer": "≤ 25%"}
 
 
 def _fmt_measure(key, value):
@@ -207,7 +213,8 @@ def get_models(from_date=None, to_date=None):
 	for m in rows:
 		all_ = m["measures"]
 		# the headline measures only (MLflow sends ~100 for the classifier: per-disease recall etc.), as percentages
-		m["measures"] = [{"metric": label, "value": _fmt_measure(k, all_[k])} for k, label in KEY_MEASURES if k in all_]
+		m["measures"] = [{"metric": label, "value": _fmt_measure(k, all_[k]), "target": TARGETS.get(k)}
+			for k, label in KEY_MEASURES if k in all_]
 		m["more"] = max(0, len(all_) - len(m["measures"]))
 	return {"models": rows, "period": f"{from_d.strftime('%-d %b %Y')} to {to_d.strftime('%-d %b %Y')}"}
 

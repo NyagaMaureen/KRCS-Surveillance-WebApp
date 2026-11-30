@@ -14,7 +14,7 @@ Sections (one call, get_analytics):
 Access: view_analytics. Region: officers see their region; View All Regions / no region see everything.
 Pilot sites only (Review Queue sub-counties).
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 from statistics import median
 
 import frappe
@@ -149,7 +149,14 @@ def _period_compare(source, subs, names, last):
 	keys = sorted(set(cur) | set(prev), key=lambda k: -(cur.get(k, 0) + prev.get(k, 0)))[:8]
 	return {"labels": [names.get(k, k) for k in keys], "current": [cur.get(k, 0) for k in keys],
 		"previous": [prev.get(k, 0) for k in keys], "changePct": [_pct(cur.get(k, 0), prev.get(k, 0)) for k in keys],
-		"currentLabel": f"{_epi(cur_first)}–{_epi(last)}", "previousLabel": f"{_epi(prev_first)}–{_epi(add_days(cur_first, -7))}"}
+		"currentLabel": f"{_epi(cur_first)}–{_epi(last)} ({_dates(cur_first, add_days(last, 6))})",
+		"previousLabel": f"{_epi(prev_first)}–{_epi(add_days(cur_first, -7))} ({_dates(prev_first, add_days(cur_first, -1))})"}
+
+
+def _dates(a, b):
+	"""'26 Oct–22 Nov' (KRCS 30 Nov 2026: weeks are shown with their dates)."""
+	a, b = getdate(a), getdate(b)
+	return f"{a.day}–{b.strftime('%-d %b')}" if (a.month, a.year) == (b.month, b.year) else f"{a.strftime('%-d %b')}–{b.strftime('%-d %b')}"
 
 
 # ---------- events: response time and indicators ----------
@@ -179,6 +186,31 @@ def _hours_to_verify(e, acts):
 	return max((get_datetime(start) - get_datetime(e.creation)).total_seconds() / 3600, 0)
 
 
+def verification_timing(e, acts, now=None):
+	"""How an event did against its time to start verification (KRCS 30 Nov 2026). The clock runs from the event being
+	created (its first signal arriving) to an officer or CHA starting verification. Target: 24, 48 or 72 hours by the
+	disease (TARGET_HOURS). Returns (hours or None, target, state):
+	  on_time   started within the target
+	  late      started after the target
+	  overdue   not started and already past the target (counts as late)
+	  waiting   not started, still within the target (not counted yet)"""
+	target = TARGET_HOURS.get(e.severity or "standard", 72)
+	h = _hours_to_verify(e, acts)
+	if h is not None:
+		return h, target, "on_time" if h <= target else "late"
+	age = ((now or now_datetime()) - get_datetime(e.creation)).total_seconds() / 3600
+	return None, target, "overdue" if age > target else "waiting"
+
+
+def timing_summary(events, acts, now=None):
+	"""Counts for the cards: on time out of every event whose target time has passed or that has started."""
+	states = Counter(verification_timing(e, acts, now)[2] for e in events)
+	due = states["on_time"] + states["late"] + states["overdue"]
+	return {"onTime": states["on_time"], "late": states["late"], "overdue": states["overdue"], "waiting": states["waiting"],
+		"started": states["on_time"] + states["late"], "due": due,
+		"pct": round(states["on_time"] * 100 / due, 1) if due else None}
+
+
 def _response_time(weeks, last):
 	cols = [add_days(last, -7 * i) for i in reversed(range(weeks))]
 	events = _events_since(cols[0])
@@ -197,14 +229,15 @@ def _indicators(since, completeness_pct):
 	events = [e for e in _events_since(since) if not e.from_alert]
 	acts = _actions(events)
 	n = len(events)
-	within = sum(1 for e in events if (h := _hours_to_verify(e, acts)) is not None and h <= TARGET_HOURS.get(e.severity or "standard", 72))
-	started = sum(1 for e in events if _hours_to_verify(e, acts) is not None)
+	t = timing_summary(events, acts)   # waiting events past their target count as late (KRCS 30 Nov 2026)
+	within, started = t["onTime"], t["started"]
 	decided = sum(1 for e in events if e.status in DECIDED)
 	escalated = [e for e in events if any(a.action == ESCALATE_ACTION for a in acts.get(e.name, []))]
 	with_facility = sum(1 for e in escalated if e.nearest_facility)
 	pct = lambda a, b: round(a * 100 / b) if b else None
 	items = [
-		{"key": "verified_on_time", "label": "Verified within target time", "value": pct(within, n), "detail": f"{within} of {n} events (24 h critical, 48 h high, 72 h standard)"},
+		{"key": "verified_on_time", "label": "Verification started on time", "value": pct(within, t["due"]),
+			"detail": f"{within} of {t['due']} events (target 24 to 72 hours, by the disease); {t['overdue']} still waiting past their target"},
 		{"key": "verification_started", "label": "Verification started", "value": pct(started, n), "detail": f"{started} of {n} events"},
 		{"key": "decided", "label": "Reached a decision", "value": pct(decided, n), "detail": f"{decided} of {n} confirmed, discarded, escalated or closed"},
 		{"key": "escalated_with_facility", "label": "Escalations with facility named", "value": pct(with_facility, len(escalated)), "detail": f"{with_facility} of {len(escalated)} escalations"},

@@ -292,7 +292,7 @@ export function DiseasePanels({ item, weeks, labels, showUnconfirmed, onOpenRise
             <h3 className="text-sm font-semibold text-gray-900">
               Health facilities
               {lastReported && lastReported !== weeks[weeks.length - 1] && (
-                <span className="ml-2 font-normal text-gray-500">· facility data received up to {weekLabel(lastReported)}</span>
+                <span className="ml-2 font-normal text-gray-500">· facility data received up to {weekLabel(lastReported)} ({weekRange(lastReported)})</span>
               )}
             </h3>
             <Legend keys={FACILITY.filter((k) => f.bySource[k])} labels={labels} showUnconfirmed={false} />
@@ -341,7 +341,7 @@ export function DiseaseChart({ item, weeks, labels, showUnconfirmed, onOpenRise,
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <Legend keys={keys.filter((k) => panel.bySource[k])} labels={labels} showUnconfirmed={showUnconfirmed} withUnconfirmed />
         {lastReported && lastReported !== weeks[weeks.length - 1] && (
-          <span className="text-[13px] text-gray-500">Facility data received up to {weekLabel(lastReported)}</span>
+          <span className="text-[13px] text-gray-500">Facility data received up to {weekLabel(lastReported)} ({weekRange(lastReported)})</span>
         )}
       </div>
       <TrendChart panel={panel} keys={keys} labels={labels} weeks={weeks} showUnconfirmed={showUnconfirmed} withUnconfirmed

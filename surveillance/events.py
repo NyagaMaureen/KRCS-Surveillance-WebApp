@@ -14,7 +14,7 @@ region see every region.
 """
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, get_datetime, now_datetime
+from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime
 
 from surveillance.capabilities import has_capability, require_capability
 
@@ -725,8 +725,11 @@ def _linked_alert_shape(name):
 	if not a:
 		return None
 	from surveillance.alerts import epi_week
+	w = getdate(a.last_week or a.week_start)
+	end = add_days(w, 6)   # the dates of the week, not only its number (KRCS 30 Nov 2026)
+	span = f"{w.day}–{end.strftime('%-d %b')}" if w.month == end.month else f"{w.strftime('%-d %b')}–{end.strftime('%-d %b')}"
 	return {"id": name, "severity": a.severity, "place": a.sub_county,
-		"week": f"week {epi_week(a.last_week or a.week_start)[1]}"}
+		"week": f"week {epi_week(w)[1]} ({span})"}
 
 
 def _channels_for(events):

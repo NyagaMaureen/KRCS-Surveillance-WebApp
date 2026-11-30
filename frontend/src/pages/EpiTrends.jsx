@@ -14,6 +14,9 @@ import DiseaseContext from '../components/epi/DiseaseContext'
 // A-Z ignoring 'Suspected', so 'Suspected Measles' sits under M
 const alphaName = (n) => (n || '').toLowerCase().replace(/^suspected\s+/, '')
 
+// the sub-counties of this disease's flagged rises in the period: context is shown for these when no place is chosen
+const risePlaces = (item) => [...new Set(item.flags.flat().map((f) => f.subCounty).filter(Boolean))].sort()
+
 function DiseaseCard({ item, weeks, labels, showUnconfirmed, onOpenRise, others, subCounty, contextOpen }) {
   const flaggedWeeks = item.flags.filter((f) => f.length).length
   const parts = [
@@ -39,7 +42,7 @@ function DiseaseCard({ item, weeks, labels, showUnconfirmed, onOpenRise, others,
         )}
       </div>
       <DiseaseChart item={item} weeks={weeks} labels={labels} showUnconfirmed={showUnconfirmed} onOpenRise={onOpenRise} />
-      <DiseaseContext disease={item.disease} subCounty={subCounty} startOpen={contextOpen} />
+      <DiseaseContext disease={item.disease} subCounty={subCounty} risePlaces={risePlaces(item)} startOpen={contextOpen} />
     </section>
   )
 }

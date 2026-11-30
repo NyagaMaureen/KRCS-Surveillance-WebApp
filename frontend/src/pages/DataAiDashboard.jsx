@@ -3,13 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   Gauge, Sparkles, Plug, CircleDashed, RefreshCw, Users, KeyRound, ClipboardList, Lock, Wand2, BookOpen, Radar, HardDrive,
   ArrowRight, Activity, Database, AlertTriangle, LogIn, Download, Clock,
-  RotateCcw, ListChecks, Cpu,
+  RotateCcw, ListChecks,
 } from 'lucide-react'
 import '../charts/chartSetup'
 import AppShell from '../components/layout/AppShell'
 import DownloadMenu from '../components/dashboard/DownloadMenu'
 import { Chart } from './MonitoringReports'
-import { AiGlance, ModelsTable, MeasuresTable } from './AiPerformance'
+import { AiScorecard, TargetLine, AiStatCards, AiFolds } from './AiPerformance'
+import ReportTop from '../components/reports/ReportTop'
 import { downloadPanel, downloadTabPng, printTab, downloadTabExcel } from '../components/dashboard/dashExport'
 import { useCapabilities } from '../context/CapabilitiesContext'
 import { getAdminOverview, getAdminTab, getAdminModels, currentUserFullName } from '../api/frappe'
@@ -44,8 +45,6 @@ const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB',
 const periodText = (f) => (f.period === 'custom' ? `${fmtDay(f.from)} to ${fmtDay(f.to)}` : (PERIODS.find((p) => p[0] === f.period) || PERIODS[0])[1])
 
 const CARD_ICONS = { users: LogIn, integrations: Plug, ai: Sparkles, errors: AlertTriangle, database: Database }
-const STATUS = { OK: 'bg-green-50 text-green-800', Warning: 'bg-amber-50 text-amber-800', Down: 'bg-red-50 text-red-800', 'Not set up': 'bg-gray-100 text-gray-700' }
-const STATUS_LABEL = { Warning: 'Needs a look' }
 
 // what a tab's downloads collect: its panels (charts and tables) and its cards
 const ExportCtx = createContext(null)
@@ -241,6 +240,18 @@ function Panel({ title, icon: Icon = Activity, note, action, children, wide = fa
   )
 }
 
+// the report tabs' cards go into the tab downloads, as RedCards' do; ReportTop draws them
+function ExportCards({ group, cards }) {
+  const exp = useContext(ExportCtx)
+  useEffect(() => {
+    if (!exp) return undefined
+    const all = exp.cards.current
+    all.set(group, cards)
+    return () => { all.delete(group) }
+  }, [exp, group, cards])
+  return null
+}
+
 function RedCards({ group, cards }) {
   const exp = useContext(ExportCtx)
   useEffect(() => {
@@ -343,13 +354,9 @@ function ReportTab({ report, range, stamp, link, children }) {
         </div>
         {link && <Link to={link.to} className={`text-xs font-semibold text-red-700 hover:underline ${FOCUS}`}>{link.label}</Link>}
       </div>
-      {s.inShort?.length > 0 && (
-        <section className="mb-5 rounded-xl border border-gray-200 bg-white p-5">
-          <h4 className="text-sm font-bold text-gray-900">Key points</h4>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-900">{s.inShort.map((line) => <li key={line}>{line}</li>)}</ul>
-        </section>
-      )}
-      <RedCards group={report} cards={s.cards} />
+      {/* the same top as the Monitoring Report (KRCS 30 Nov 2026) */}
+      <ExportCards group={report} cards={s.cards} />
+      <div className="mb-5"><ReportTop s={s} /></div>
       <div className="grid gap-5 xl:grid-cols-2">
         {children && children(data)}
         {s.charts.map((c) => (
@@ -393,41 +400,35 @@ function AiTab({ range, stamp }) {
   if (!data) return <Loading error={error} />
   const s = data.summary
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
-      <Panel title="At a glance" icon={Sparkles} note={data.period} wide><AiGlance cards={s.cards} inShort={s.inShort} /></Panel>
-      <Panel title="Models in use" icon={Cpu} note="Each model's latest measures from MLflow, and how often it was used in the period" wide>
-        {!models ? <div className="h-20 animate-pulse rounded-lg bg-gray-100" /> : <ModelsTable models={models.models} />}
+    <div className="flex flex-col gap-3">
+      {/* the same simple layout as the AI Performance page (KRCS 30 Nov 2026) */}
+      <Panel title="AI performance against targets" icon={Sparkles} note={data.period} wide>
+        <TargetLine measures={s.measures} className="mb-3" />
+        <AiStatCards measures={s.measures} className="mb-3" />
+        <AiScorecard measures={s.measures} />
+        <p className="mt-2 text-xs text-gray-700">Targets are the proposed starting points in the system design, to confirm with the Public Health Specialist. A dash means there is no target. Tap ⓘ to see how a measure is worked out.</p>
       </Panel>
-      <Panel title="How each AI part did" icon={ListChecks} note="Each measure compares what the AI suggested with what people decided" wide
-        action={<Link to="/monitoring-reports?report=R38" className={`text-xs font-semibold text-red-700 hover:underline ${FOCUS}`}>Full report</Link>}>
-        <MeasuresTable measures={s.measures} />
-      </Panel>
-      {(s.charts || []).map((c) => (
-        <Panel key={c.key} title={c.title} note={c.note} icon={CHART_ICONS[c.type]}>
-          <div className="relative" style={{ height: c.type === 'hbar' ? Math.max(240, c.labels.length * 34) : 260 }}><Chart chart={c} /></div>
-        </Panel>
-      ))}
+      <AiFolds s={s} models={models?.models} />
     </div>
   )
 }
 
-function IntegrationTable({ table }) {
+// errors with what they mean in plain words, then the exact error (KRCS 30 Nov 2026)
+function ErrorsPanel({ table, title }) {
+  const cols = table.columns.filter((c) => c.key !== 'log')
   return (
-    <Panel title="Each integration" icon={Plug} wide>
-      <div className="overflow-x-auto">
+    <Panel title={title} icon={AlertTriangle} note={`${table.rows.length} shown, newest or most frequent first`} wide>
+      <div className="max-h-[28rem] overflow-auto">
         <table className="red-head w-full border-collapse text-sm">
-          <thead><tr className="text-left text-xs">
-            <th className="px-3 py-2">Integration</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Last data received</th>
-            <th className="px-3 py-2">Errors</th><th className="px-3 py-2">What it means</th>
-          </tr></thead>
+          <thead><tr className="text-left text-xs">{cols.map((c) => <th key={c.key} className="px-3 py-2">{c.label}</th>)}</tr></thead>
           <tbody>
-            {table.rows.map((r) => (
-              <tr key={r.integration} className="align-top">
-                <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-gray-900">{r.integration}</td>
-                <td className="px-3 py-2.5"><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS[r.status] || STATUS['Not set up']}`}>{STATUS_LABEL[r.status] || r.status}</span></td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-gray-900">{r.lastData}</td>
-                <td className="px-3 py-2.5 tabular-nums text-gray-900">{r.errors}</td>
-                <td className="px-3 py-2.5 text-xs text-gray-900">{r.note || '—'}</td>
+            {table.rows.slice(0, 50).map((r, i) => (
+              <tr key={i} className="align-top">
+                {cols.map((c) => (
+                  <td key={c.key} className={`px-3 py-2.5 text-gray-900 ${c.key === 'error' || c.key === 'exact' ? 'break-all font-mono text-xs' : c.key === 'meaning' ? 'font-semibold' : ''}`}>
+                    {r[c.key] === '' || r[c.key] == null ? '—' : String(r[c.key])}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -441,9 +442,11 @@ function IntegrationsTab({ range, stamp }) {
   return (
     <>
       <ReportTab report="R40" range={range} stamp={stamp} link={{ to: '/channels', label: 'Open Reporting Channels' }}>
-        {(data) => data.table && <IntegrationTable table={data.table} />}
+        {(data) => data.errors?.rows?.length > 0 && <ErrorsPanel table={data.errors} title="Integration errors" />}
       </ReportTab>
-      <ReportTab report="R40b" range={range} stamp={stamp} />
+      <ReportTab report="R40b" range={range} stamp={stamp}>
+        {(data) => data.errors?.rows?.length > 0 && <ErrorsPanel table={data.errors} title="Errors, grouped" />}
+      </ReportTab>
     </>
   )
 }

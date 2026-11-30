@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Sparkles, Cpu, ListChecks, BarChart3 } from 'lucide-react'
+import { Cpu, BarChart3 } from 'lucide-react'
 import '../charts/chartSetup'
 import AppShell from '../components/layout/AppShell'
 import DownloadMenu from '../components/dashboard/DownloadMenu'
 import { Chart } from './MonitoringReports'
 import { getAdminTab, getAdminModels, exportCsv } from '../api/frappe'
-import { useCapabilities } from '../context/CapabilitiesContext'
+import { AiScorecard, TargetLine, AiStatCards, Fold } from '../components/ai/AiScorecard'
 
 // AI Performance (KRCS 26 Nov 2026): System settings menu for the System Administrator (and anyone given View AI
 // Performance). How often each AI part agreed with what people decided, and the models in use. Plain tables with grid
@@ -32,23 +31,7 @@ function when(v) {
   return isNaN(d) ? v : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function Section({ title, icon: Icon, note, children, action }) {
-  return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-2 text-base font-bold text-gray-900"><Icon className="h-4 w-4 text-red-700" aria-hidden="true" />{title}</h3>
-          {note && <p className="mt-0.5 text-sm text-gray-900">{note}</p>}
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  )
-}
-
 export default function AiPerformance() {
-  const { has } = useCapabilities()
   const [period, setPeriod] = useState('4w')
   const [got, setGot] = useState(null)   // {key, tab, models, error} for the period last loaded
   const r = useMemo(() => range(period), [period])
@@ -74,6 +57,7 @@ export default function AiPerformance() {
     await exportCsv(`ai-performance-${r.to}.csv`, s?.measures || [], [
       { label: 'AI part', value: (m) => m.part }, { label: 'Measure', value: (m) => m.measure },
       { label: 'Value', value: (m) => (m.value == null ? 'No data yet' : `${m.value}${m.unit || '%'}`) },
+      { label: 'Target', value: (m) => m.targetText || '' }, { label: 'Status', value: (m) => m.status || '' }, { label: 'In words', value: (m) => m.plain || '' },
       { label: 'Based on', value: (m) => m.based }, { label: 'How it is measured', value: (m) => m.how },
     ], { page: '/ai-performance', title: 'AI Performance', filters: [{ label: 'Period', value: `${label} (${r.from} to ${r.to})` }] })
   }
@@ -83,7 +67,7 @@ export default function AiPerformance() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-gray-900">AI Performance</h2>
-          <p className="text-sm text-gray-900">How often each AI part agreed with what officers and CHAs decided, and the models in use. People always make the final decision.</p>
+          <p className="text-sm text-gray-900">How each AI part did against its target. People always make the final decision.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <label className="text-sm font-bold text-gray-900" htmlFor="ai-period">Period</label>
@@ -97,30 +81,18 @@ export default function AiPerformance() {
       {error ? <p className="rounded-lg border border-red-200 px-4 py-3 text-sm text-red-700">{error}</p> : !s ? (
         <div className="space-y-4">{[0, 1, 2].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-gray-100" />)}</div>
       ) : (
-        <div className="flex flex-col gap-6">
-          {/* at a glance: one row per AI part, the headline measure */}
-          <Section title="At a glance" icon={Sparkles} note={`${tab.period}`}>
-            <AiGlance cards={s.cards} inShort={s.inShort} />
-          </Section>
-
-          <Section title="Models in use" icon={Cpu} note="Each model's latest measures from MLflow, and how often it was used in the period">
-            <ModelsTable models={models?.models} />
-          </Section>
-
-          <Section title="How each AI part did" icon={ListChecks} note="Each measure compares what the AI suggested with what people decided"
-            action={has('monitoring_r38') ? <Link to="/monitoring-reports?report=R38" className={`text-sm font-semibold text-red-700 hover:underline ${FOCUS}`}>Full report with every record</Link> : null}>
-            <MeasuresTable measures={s.measures} />
-          </Section>
-
-          {(s.charts || []).length > 0 && (
-            <div className="grid gap-6 xl:grid-cols-2">
-              {s.charts.map((c) => (
-                <Section key={c.key} title={c.title} icon={BarChart3} note={c.note}>
-                  <div className="relative" style={{ height: c.type === 'hbar' ? Math.max(240, c.labels.length * 34) : 260 }}><Chart chart={c} /></div>
-                </Section>
-              ))}
-            </div>
-          )}
+        <div className="flex flex-col gap-3">
+          {/* one row per AI part against its target, then every measure, the models and the charts (KRCS 30 Nov 2026) */}
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <TargetLine measures={s.measures} />
+            <span className="text-sm text-gray-900">{tab.period}</span>
+          </div>
+          <AiStatCards measures={s.measures} />
+          <AiScorecard measures={s.measures} />
+          <p className="text-xs text-gray-700">Targets are the proposed starting points in the system design, to confirm with the Public Health Specialist. A dash means there is no target. Tap ⓘ to see how a measure is worked out.</p>
+          <div className="mt-3 flex flex-col gap-3">
+            <AiFolds s={s} models={models?.models} />
+          </div>
         </div>
       )}
     </AppShell>
@@ -129,23 +101,7 @@ export default function AiPerformance() {
 
 // ---------- shared with the Data & AI Admin dashboard's AI Performance tab ----------
 
-export function AiGlance({ cards = [], inShort = [] }) {
-  const none = inShort.find((l) => l.startsWith('No data yet'))
-  return (
-    <>
-    <div className="grid grid-cols-1 gap-0 overflow-hidden rounded-lg border border-gray-200 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((c) => (
-        <div key={c.key} className="border-b border-r border-gray-200 p-4 last:border-r-0">
-          <p className="text-sm font-bold text-gray-900">{c.label}</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums text-gray-900">{c.value}</p>
-          <p className="mt-0.5 text-sm text-gray-900">{c.note}</p>
-        </div>
-      ))}
-    </div>
-      {none && <p className="mt-3 text-sm text-gray-900">{none}</p>}
-    </>
-  )
-}
+export { AiScorecard, TargetLine, AiStatCards, StatusText, MeasuresTable, Fold } from '../components/ai/AiScorecard'
 
 export function ModelsTable({ models }) {
   if (!models?.length) return <p className="text-sm text-gray-900">No model measures yet. They appear when the AI server sends them.</p>
@@ -159,7 +115,9 @@ export function ModelsTable({ models }) {
                 <td className={TD}><b>{m.model}</b><span className="block text-xs">{m.source}</span></td>
                 <td className={TD}>{m.version || '—'}</td>
                 <td className={TD}>
-                  {m.measures.length ? m.measures.map((x) => <span key={x.metric} className="mr-3 inline-block"><b>{x.metric}</b> {x.value}</span>) : '—'}
+                  {m.measures.length ? m.measures.map((x) => (
+                    <span key={x.metric} className="mr-4 inline-block"><b>{x.metric}</b> {x.value}{x.target && <span className="text-gray-700"> (target {x.target})</span>}</span>
+                  )) : '—'}
                   {m.note && <span className="block text-xs text-amber-800">{m.note}</span>}
                 </td>
                 <td className={`${TD} tabular-nums`}>{m.used == null ? '—' : `${m.used.toLocaleString()} predictions`}</td>
@@ -172,28 +130,28 @@ export function ModelsTable({ models }) {
   )
 }
 
-export function MeasuresTable({ measures = [] }) {
-  const parts = []   // measures grouped by AI part, in the order they come
-  measures.forEach((m) => {
-    const g = parts.find((x) => x.part === m.part) || (parts.push({ part: m.part, rows: [] }), parts[parts.length - 1])
-    g.rows.push(m)
-  })
+
+// below the scorecard: every measure, the models and the charts
+export function AiFolds({ s, models }) {
+  const charts = s.charts || []
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead><tr><th className={TH}>AI part</th><th className={TH}>Measure</th><th className={`${TH} text-right`}>Value</th><th className={TH}>Based on</th><th className={TH}>How it is measured</th></tr></thead>
-        <tbody>
-          {parts.map((g) => g.rows.map((m, i) => (
-            <tr key={m.key}>
-              {i === 0 && <th scope="rowgroup" rowSpan={g.rows.length} className={`${TD} w-40 bg-gray-50 font-bold`}>{g.part}</th>}
-              <td className={TD}>{m.measure}</td>
-              <td className={`${TD} whitespace-nowrap text-right font-bold tabular-nums`}>{m.value == null ? <span className="font-normal">No data yet</span> : `${m.value}${m.unit || '%'}`}</td>
-              <td className={TD}>{m.based || '—'}</td>
-              <td className={`${TD} text-xs`}>{m.how}</td>
-            </tr>
-          )))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <Fold title="Models in use" icon={Cpu} count={models ? models.length : null}>
+        {!models ? <div className="h-20 animate-pulse rounded-lg bg-gray-100" /> : <ModelsTable models={models} />}
+      </Fold>
+      {charts.length > 0 && (
+        <Fold title="Charts" icon={BarChart3} count={charts.length}>
+          <div className="grid gap-6 xl:grid-cols-2">
+            {charts.map((c) => (
+              <div key={c.key}>
+                <h4 className="text-sm font-bold text-gray-900">{c.title}</h4>
+                {c.note && <p className="mt-0.5 text-xs text-gray-900">{c.note}</p>}
+                <div className="relative mt-2" style={{ height: c.type === 'hbar' ? Math.max(240, c.labels.length * 34) : 260 }}><Chart chart={c} /></div>
+              </div>
+            ))}
+          </div>
+        </Fold>
+      )}
+    </>
   )
 }

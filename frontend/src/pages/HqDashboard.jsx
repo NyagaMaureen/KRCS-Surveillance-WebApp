@@ -16,6 +16,7 @@ import DownloadMenu from '../components/dashboard/DownloadMenu'
 import EpiTrends from './EpiTrends'
 import SurveillanceMap from './SurveillanceMap'
 import { useCapabilities } from '../context/CapabilitiesContext'
+import { AiScorecard, TargetLine } from '../components/ai/AiScorecard'
 import { getHqGlance, getHqSurveillance, getHqPerformance, getHqStatus, getHqFilterOptions, currentUserFullName } from '../api/frappe'
 
 // System Administrator dashboard (KRCS Dashboard re-organization, 13 Nov 2026): five tabs, each with cards and charts.
@@ -565,21 +566,9 @@ function PerformanceTab({ filters, stamp }) {
         </Panel>
         <Panel title="Signals submitted by hour of day" icon={Clock}><VBar series={data.hours} color={NAVY} /></Panel>
         {/* the Monitoring Reports R38 measures for the same period and area; how each is obtained is in that report */}
-        <Panel title="AI performance" icon={Sparkles} note="How often each AI part agreed with what people decided" height={null}>
-          <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-            {(data.aiMeasures || []).map((m) => (
-              <li key={m.key} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-900">{m.part}</p>
-                  <p className="text-xs text-gray-900">{m.measure}</p>
-                  <p className="text-[11px] text-gray-600">{m.based}</p>
-                </div>
-                {m.value !== null && m.value !== undefined
-                  ? <span className="shrink-0 text-lg font-bold text-gray-900">{m.value}%</span>
-                  : <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-900">No data yet</span>}
-              </li>
-            ))}
-          </ul>
+        <Panel title="AI performance" icon={Sparkles} note="Each AI part against its target" height={null}>
+          <TargetLine measures={data.aiMeasures || []} className="mb-3" />
+          <AiScorecard measures={data.aiMeasures || []} compact />
         </Panel>
         <Panel title="MOH 505 reporting completeness by facility" icon={CheckCheck} height={null} className="xl:col-span-2"
           note={data.completeness?.upTo ? `Weeks reported up to the week of ${new Date(data.completeness.upTo).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}${data.completeness.overall !== null ? ` · overall ${data.completeness.overall}%` : ''}` : ''}>

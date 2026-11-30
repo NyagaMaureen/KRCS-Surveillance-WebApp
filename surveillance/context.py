@@ -502,13 +502,16 @@ def get_area_context():
 
 @frappe.whitelist()
 def get_disease_context(disease, sub_county=None):
-	"""Epi Trends: what the context means for one disease, for each sub-county in the user's area (or one)."""
+	"""Epi Trends: what the context means for one disease, for each sub-county in the user's area, or only the ones
+	named in sub_county (one, or several separated by |: the places of the disease's flagged rises, KRCS 27 Nov 2026)."""
 	_require_view()
 	if not frappe.db.exists("Alert Threshold Config", disease):
 		frappe.throw(_("Unknown disease."))
 	full, short = _disease_names(disease)
 	places = []
-	for s in _area_sub_counties(sub_county):
+	wanted = [x for x in (sub_county or "").split("|") if x.strip()]
+	subs = [s for w in wanted for s in _area_sub_counties(w)] if wanted else _area_sub_counties()
+	for s in {s.name: s for s in subs}.values():
 		c = _context(s.name, None, disease)
 		places.append({"subCounty": s.name, "subCountyName": c["subCountyName"], "rows": c["rows"]})
 	f = findings({}, disease)

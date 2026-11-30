@@ -3,10 +3,13 @@ import { useSearchParams } from 'react-router-dom'
 import { Bar, Doughnut, Line } from 'react-chartjs-2'
 import {
   Download, FileSpreadsheet, FileText, Image as ImageIcon, X, RefreshCw, Search, LayoutGrid, Table2,
-  ChevronLeft, ChevronRight, Radio, BellRing, ClipboardCheck, CircleDashed, Sparkles, Gauge, Plug, Server,
+  ChevronRight, Radio, BellRing, ClipboardCheck, CircleDashed, Sparkles, Gauge, Plug, Server, BarChart3,
+  ArrowLeft,
 } from 'lucide-react'
+import { AiScorecard, TargetLine, AiStatCards, Fold } from '../components/ai/AiScorecard'
+import ReportTop from '../components/reports/ReportTop'
 import '../charts/chartSetup'
-import { CHART_FONT } from '../charts/chartSetup'
+import { CHART_FONT, weekDates } from '../charts/chartSetup'
 import AppShell from '../components/layout/AppShell'
 import Pager from '../components/common/Pager'
 import usePaged from '../components/common/usePaged'
@@ -164,8 +167,9 @@ export default function MonitoringReports() {
         </div>
       ) : (
         <div className="min-w-0">
-          <button type="button" onClick={() => open(null)} className={`mb-3 inline-flex items-center gap-1 rounded text-sm font-semibold text-red-700 hover:underline ${FOCUS}`}>
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" /> All reports
+          <button type="button" onClick={() => open(null)}
+            className={`mb-4 inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 shadow-sm hover:bg-gray-50 ${FOCUS}`}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to all reports
           </button>
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div className="max-w-2xl">
@@ -290,28 +294,14 @@ function Loading({ error }) {
 
 // ---------- summary ----------
 
-// summary: a few plain sentences, the key numbers, at most two charts; the explanations fold away
+
+// summary: the headline, the key numbers as stat cards, the 'most' facts, then the charts
 export function Summary({ data, charts }) {
   const s = data.summary
+  if (s.measures) return <AiSummary s={s} charts={charts} />   // R38: the simple AI layout (KRCS 30 Nov 2026)
   return (
     <>
-      {s.inShort?.length > 0 && (
-        <section className="mb-5 rounded-xl border border-gray-200 bg-white p-5">
-          <h4 className="text-sm font-bold text-gray-900">  At a Glance</h4>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-900">
-            {s.inShort.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-        </section>
-      )}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {s.cards.map((c) => (
-          <div key={c.key} className="rounded-xl bg-red-600 p-4 text-center text-white">
-            <p className="text-[11px] font-bold uppercase tracking-wide">{c.label}</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{typeof c.value === 'number' ? c.value.toLocaleString() : c.value}</p>
-            {c.note && <p className="mt-0.5 text-xs">{c.note}</p>}
-          </div>
-        ))}
-      </div>
+      <ReportTop s={s} />
       {s.charts.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-2">
           {s.charts.map((c) => (
@@ -325,7 +315,6 @@ export function Summary({ data, charts }) {
           ))}
         </div>
       )}
-      {s.measures && <AiMeasures measures={s.measures} />}
     </>
   )
 }
@@ -342,7 +331,7 @@ export function Chart({ chart, onRef }) {
   const labels = chart.labels.map((l) => (horizontal ? wrap(l) : l))
   const opts = {
     responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x', animation: false,
-    plugins: { legend: many ? legend : { display: false }, tooltip: { ...tooltip, callbacks: { title: (items) => chart.labels[items[0].dataIndex] } } },
+    plugins: { legend: many ? legend : { display: false }, tooltip: { ...tooltip, callbacks: { title: (items) => { const l = chart.labels[items[0].dataIndex]; const d = weekDates(l); return d ? `${l} · ${d}` : l } } } },
     scales: {
       x: { grid: horizontal ? grid : { display: false }, ticks: { ...tick, precision: 0 }, beginAtZero: true },
       y: { grid: horizontal ? { display: false } : grid, ticks: { ...tick, precision: 0, autoSkip: !horizontal }, beginAtZero: true },
@@ -356,33 +345,32 @@ export function Chart({ chart, onRef }) {
   return <Bar ref={onRef} data={{ labels, datasets }} options={opts} />
 }
 
-// AI Performance: every AI measure in one short table
-function AiMeasures({ measures }) {
+// AI Performance (R38): one row per AI part against its target, then every measure and the charts
+function AiSummary({ s, charts }) {
   return (
-    <section className="mt-5 overflow-hidden rounded-xl border border-gray-200 bg-white">
-      <h4 className="px-5 pt-4 text-sm font-bold text-gray-900">All AI measures</h4>
-      <div className="pb-3" />
-      <div className="overflow-x-auto">
-        <table className="red-head w-full border-collapse text-sm">
-          <thead>
-            <tr className="text-left text-xs">
-              <th className="px-3 py-2">AI part</th><th className="px-3 py-2">Measure</th><th className="px-3 py-2 text-right">Value</th>
-              <th className="px-3 py-2">Based on</th>
-            </tr>
-          </thead>
-          <tbody>
-            {measures.map((m) => (
-              <tr key={m.key} className="align-top">
-                <td className="whitespace-nowrap px-3 py-2 font-semibold text-gray-900">{m.part}</td>
-                <td className="px-3 py-2 text-gray-900">{m.measure}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-gray-900">{m.value == null ? <span className="font-normal">No data yet</span> : `${m.value}%`}</td>
-                <td className="px-3 py-2 text-xs text-gray-900">{m.based}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="flex flex-col gap-3">
+      <TargetLine measures={s.measures} />
+      <AiStatCards measures={s.measures} />
+      <AiScorecard measures={s.measures} />
+      <p className="text-xs text-gray-700">Targets are the proposed starting points in the system design, to confirm with the Public Health Specialist. A dash means there is no target. Tap ⓘ to see how a measure is worked out.</p>
+      <div className="mt-3 flex flex-col gap-3">
+        {s.charts.length > 0 && (
+          <Fold title="Charts" icon={BarChart3} count={s.charts.length} keepMounted>
+            <div className="grid gap-6 lg:grid-cols-2">
+              {s.charts.map((c) => (
+                <div key={c.key}>
+                  <h4 className="text-sm font-bold text-gray-900">{c.title}</h4>
+                  {c.note && <p className="mt-0.5 text-xs text-gray-900">{c.note}</p>}
+                  <div className="relative mt-2" style={{ height: c.type === 'hbar' ? Math.max(240, c.labels.length * 34) : 260 }}>
+                    <Chart chart={c} onRef={(inst) => { if (inst) charts.current[c.key] = { chart: c, inst }; else delete charts.current[c.key] }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Fold>
+        )}
       </div>
-    </section>
+    </div>
   )
 }
 

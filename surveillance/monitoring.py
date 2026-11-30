@@ -290,9 +290,10 @@ def _r35(f):
 	from surveillance import analytics
 	events = _events(f)
 	acts = analytics._actions(events)
-	hours = {e.name: analytics._hours_to_verify(e, acts) for e in events}
+	timing = {e.name: analytics.verification_timing(e, acts) for e in events}   # (hours, target, state)
+	hours = {k: v[0] for k, v in timing.items()}
 	started = [e for e in events if hours[e.name] is not None]
-	in_target = {e.name for e in started if hours[e.name] <= analytics.TARGET_HOURS.get(e.severity, 72)}
+	t = analytics.timing_summary(events, acts)   # waiting past the target counts as late (KRCS 30 Nov 2026)
 	per_week = defaultdict(list)
 	for e in started:
 		per_week[_week(e.creation)].append(hours[e.name])
@@ -301,12 +302,13 @@ def _r35(f):
 	return {
 		"cards": [
 			_card("events", "Events created", len(events), "clusters of signals"),
-			_card("priority", "Critical or high", sev["critical"] + sev["high"], f"{sev['critical']} critical"),
-			_card("high_risk", "High risk score", sum(1 for e in events if cint(e.risk_score) >= HIGH_RISK), f"score {HIGH_RISK} or more"),
+			_card("high_risk", "High or very high risk", sum(1 for e in events if cint(e.risk_score) >= HIGH_RISK),
+				f"risk score {HIGH_RISK} or more"),
 			_card("started", "Verification started", len(started), f"of {len(events)} events"),
-			_card("in_target", "Verified within target", "—" if not started else f"{_pct(len(in_target), len(started))}%",
-				"critical 24 h, high 48 h, standard 72 h"),
-			_card("median", "Median time to start verification", "—" if med is None else f"{med} h", "half the events started within this time"),
+			_card("in_target", "Verification started on time", "—" if t["pct"] is None else f"{t['pct']:g}%",
+				f"{t['onTime']} of {t['due']} events due; {t['overdue']} still waiting past their target" if t["due"] else "no event due yet"),
+			_card("median", "Median time to start verification", "—" if med is None else _hours_text(med),
+				f"of the {len(started)} event{'' if len(started) == 1 else 's'} where it started" if started else "verification not started yet"),
 		],
 		"charts": [
 			_counter_chart("severity", "Events by priority", "bar", sev, keys=["critical", "high", "standard"], label="Events"),
@@ -318,20 +320,24 @@ def _r35(f):
 				[{"label": "Median hours", "data": [round(median(per_week[w]), 1) if per_week.get(w) else None for w in f.weeks]}],
 				"Weeks with no verification started are empty"),
 		],
-		"columns": [("id", "Event"), ("disease", "Disease"), ("subCounty", "Sub-county"), ("severity", "Priority"),
+		"columns": [("id", "Event"), ("disease", "Disease"), ("subCounty", "Sub-county"),
 			("riskScore", "Risk score"), ("riskLevel", "Risk level"), ("status", "Status"), ("created", "Created"),
-			("hours", "Hours to start verification"), ("inTarget", "Within target"), ("decision", "Decision")],
+			("hours", "Time to start verification"), ("target", "Target"), ("inTarget", "On time"), ("decision", "Decision")],
 		"rows": [{"id": e.name, "disease": e.disease_name or e.title or "", "subCounty": e.sub_county or "",
 			"severity": e.severity or "", "riskScore": e.risk_score if e.risk_score is not None else "",
 			"riskLevel": _risk_level(e.risk_score), "status": e.status, "created": _dt(e.creation),
-			"hours": "" if hours[e.name] is None else round(hours[e.name], 1),
-			"inTarget": "" if hours[e.name] is None else ("Yes" if e.name in in_target else "No"), "decision": e.decision or ""}
+			"hours": _hours_text(hours[e.name]) if hours[e.name] is not None else
+				f"Not started ({_hours_text((now_datetime() - get_datetime(e.creation)).total_seconds() / 3600)} so far)",
+			"target": f"{timing[e.name][1]} h",
+			"inTarget": {"on_time": "Yes", "late": "No, started late", "overdue": "No, still waiting", "waiting": "Not due yet"}[timing[e.name][2]],
+			"decision": e.decision or ""}
 			for e in events],
 		"notes": [
 			"Time to start verification: hours from the event being created (its first signal arriving) to an officer pressing "
 			"\"Start verification\" in the Review Queue. The median is the middle value: half the events started faster, half slower.",
-			"Verified within target: of the events where verification has started, how many started within the target for their "
-			"priority: critical 24 hours, high 48 hours, standard 72 hours. Events not started yet are not counted.",
+			"Verification started on time: of the events that are due (verification started, or the target time has passed), "
+			"how many started within the target for their disease (24, 48 or 72 hours). Events still waiting past their target "
+			"count as late; events still within their target are not counted yet.",
 			f"Risk score: the AI risk engine's score from 0 to 100; {HIGH_RISK} or more is High or Very high.",
 		],
 	}
@@ -523,9 +529,11 @@ def _r37(f):
 # ---------- R38 AI Performance ----------
 
 SHOWN = "Shown to officer"
-AI_CARD_NOTE = {"top_suggestion": "First suggestion right", "in_suggestions": "Right disease in the list",
-	"risk_precision": "High-risk events that were real", "risk_recall": "Real events flagged high risk",
-	"voice": "Voice note details accepted", "wer": "Words heard correctly",
+AI_CARD_NOTE = {"top_suggestion": "First suggestion right", "in_suggestions": "Right disease in the suggested possible diseases",
+	"priority_caught": "Priority cases caught", "alerts_real": "Alerts confirmed as real", "alerts_false": "False alarms",
+	"images": "Photos classified correctly",
+	"risk_agree": "Risk score agreed with the officer", "ack_time": "Time to acknowledge",
+	"voice": "Voice note details accepted", "wer": "Word error rate",
 	"answer_rate": "Questions answered", "helpful": "Answers rated helpful"}
 SOURCE_LABEL = {"Case definition": "Case definition", "Possible": "Possible (warning sign)", "Model": "AI model",
 	"Unlikely": "Listed as unlikely"}
@@ -574,9 +582,62 @@ def _suggestions(f):
 	return out
 
 
-def _measure(key, part, measure, value, based, how, unit="%", target=None):
+def _measure(key, part, measure, value, based, how, unit="%", target=None, at_most=False, not_in_use=False, plain=""):
+	"""target: the baseline from the system design (section 7, proposed starting points to confirm with the Public
+	Health Specialist). at_most: lower is better (e.g. false alarms). status: Meets target / Below target / Above target /
+	Not enough data yet / Not in use yet / None when there is no target (KRCS 27 Nov 2026)."""
+	if not_in_use:
+		status = "Not in use yet"
+	elif target is None:
+		status = None
+	elif value is None:
+		status = "Not enough data yet"
+	elif at_most:
+		status = "Meets target" if value <= target else "Above target"
+	else:
+		status = "Meets target" if value >= target else "Below target"
 	return {"key": key, "part": part, "measure": measure, "value": value, "unit": unit, "based": based, "how": how,
-		"target": target}
+		"plain": plain or ("Not in use yet" if not_in_use else "No data yet" if value is None else ""),   # the measure in words, with counts
+		"target": target, "targetText": None if target is None else f"{'≤' if at_most else '≥'} {target:g}{unit.strip()}",
+		"status": status}
+
+
+def _epi_alert_reviews(f, rows_out=None):
+	"""Epi Trends alerts decided in the period: (real, false alarms, decided). An alert is decided on Epi Trends with
+	Mark as reviewed (No action needed or Data error: a false alarm), or through its Review Queue investigation:
+	real when that event was confirmed or escalated, a false alarm when it was discarded or closed as no event found.
+	rows_out: a list to fill with one row per alert decided, for the R38 detail (KRCS 30 Nov 2026)."""
+	if not frappe.db.table_exists("Risk Alert"):
+		return 0, 0, 0
+	from surveillance.alerts import _related_events
+	filters = {"status": ["in", ["Confirmed", "Resolved", "Rejected"]], "modified": [">=", f.start]}
+	if f.get("sub_county"):   # Risk Alerts hold the sub-county name, not a region
+		filters["sub_county"] = frappe.db.get_value("Sub County", f.sub_county, "sub_county_name") or f.sub_county
+	elif f.get("region"):
+		filters["sub_county"] = ["in", frappe.get_all("Sub County", filters={"region": f.region}, pluck="sub_county_name") or [""]]
+	real = false = 0
+	for r in frappe.get_all("Risk Alert", filters=filters, fields=["name", "status", "reviewed_on", "modified", "disease_name",
+			"sub_county", "week_start", "review_outcome"], limit_page_length=0):
+		if not (f.start <= get_datetime(r.reviewed_on or r.modified) <= f.end):
+			continue
+		events, result = [], None
+		if r.status == "Rejected":
+			false += 1
+			result = "False alarm"
+		else:
+			events = _related_events(frappe._dict(frappe.get_doc("Risk Alert", r.name).as_dict()))
+			if any(e["status"] in ("Confirmed", "Escalated") or e.get("outcome") == "Responded" for e in events):
+				real += 1
+				result = "Real"
+			elif events:
+				false += 1
+				result = "False alarm"
+		if rows_out is not None and result:
+			rows_out.append({"alert": r.name, "disease": r.disease_name or "", "subCounty": r.sub_county or "",
+				"week": str(r.week_start or ""), "decided": _dt(r.reviewed_on or r.modified), "result": result,
+				"how": f"Marked as reviewed: {r.review_outcome}" if r.status == "Rejected" and r.review_outcome
+				else ("Investigated: " + ", ".join(e["id"] for e in events)) if events else "Marked as reviewed"})
+	return real, false, real + false
 
 
 def ai_measures(f, sugg=None, decided=None):
@@ -590,8 +651,20 @@ def ai_measures(f, sugg=None, decided=None):
 	decided = _events(f, "decided_on") if decided is None else decided
 	decided = [e for e in decided if e.decision]
 	high = [e for e in decided if cint(e.risk_score) >= HIGH_RISK]
-	positive = [e for e in decided if e.decision in DECIDED_POSITIVE]
-	tp = [e for e in high if e.decision in DECIDED_POSITIVE]
+	# the risk score agreed with the officer: high risk (50 or more) and confirmed or escalated, or lower risk and not
+	# (system design: officer override rate 20% or less, so agreement 80% or more; KRCS 30 Nov 2026)
+	agree = [e for e in decided if (cint(e.risk_score) >= HIGH_RISK) == (e.decision in DECIDED_POSITIVE)]
+	high_not = sum(1 for e in high if e.decision not in DECIDED_POSITIVE)
+	low_yes = sum(1 for e in decided if cint(e.risk_score) < HIGH_RISK and e.decision in DECIDED_POSITIVE)
+	# time to acknowledge an alert = time from the event arriving to someone starting verification
+	from surveillance import analytics
+	created = _events(f)
+	acts = analytics._actions(created)
+	ack = [h for e in created if (h := analytics._hours_to_verify(e, acts)) is not None]
+	ack_med = median(ack) if ack else None
+	ack_unit = " min" if ack_med is not None and ack_med < 1 else " h"
+	ack_text = _hours_text(ack_med) if ack_med is not None else ""
+	ack_med = None if ack_med is None else (round(ack_med * 60) if ack_med < 1 else round(ack_med, 1))
 
 	voice = _voice_reviews(f)
 	offered = sum(cint(v.offered) for v in voice)
@@ -600,34 +673,90 @@ def ai_measures(f, sugg=None, decided=None):
 	speech = _speech_correct()
 	speech_avg = round(sum(v for _l, v, _d in speech) / len(speech), 1) if speech else None
 	speech_based = ", ".join(f"{label} {v}%" for label, v, _d in speech) if speech else "Not sent by the AI server yet"
+	wer = None if speech_avg is None else round(100 - speech_avg, 1)
 	questions, rate, helpful, _asked = _chatbot(f, _diseases())
+	usable, guidance, said_yes, rated = _assistant_counts(f)
 	none = "No data yet"
+	# priority diseases caught: of the reports that ended up a priority disease, how many had it in the suggestions
+	try:
+		from surveillance.triage import _queue_diseases
+		priority = _queue_diseases()
+	except Exception:  # noqa: BLE001
+		priority = set()
+	prio = [s for s in judged if s.final in priority]
+	prio_caught = [s for s in prio if s.final in s.shownKeys]
+	real, false, reviewed = _epi_alert_reviews(f)
+
+	def of(n, total, what):
+		return f"{n} of {total} {what}" if total else ""
 
 	return [
 		_measure("top_suggestion", "Disease suggestions", "First suggestion was the right disease",
 			_pct(len(top), len(judged)), f"{len(judged)} reports" if judged else none,
-			"The first disease on the list the officer saw, against the disease the report ended up with."),
-		_measure("in_suggestions", "Disease suggestions", "Right disease was somewhere in the list",
+			"The first disease on the list the officer saw, against the disease the report ended up with (the officer's "
+			"choice, or the event being confirmed).", target=80,
+			plain=of(len(top), len(judged), "reports: the first suggestion was the right disease")),
+		_measure("in_suggestions", "Disease suggestions", "Right disease was in the suggested possible diseases",
 			_pct(len(listed), len(judged)), f"{len(judged)} reports" if judged else none,
-			"Case definitions, possible diseases and the AI model's suggestions, as shown to the officer."),
-		_measure("risk_precision", "Risk score", "High-risk events that turned out real", _pct(len(tp), len(high)),
-			f"{len(high)} high-risk events decided" if high else none,
-			f"Events with a risk score of {HIGH_RISK} or more that the officer confirmed or escalated."),
-		_measure("risk_recall", "Risk score", "Real events that were flagged high risk", _pct(len(tp), len(positive)),
-			f"{len(positive)} confirmed or escalated events" if positive else none,
-			f"Confirmed or escalated events that had a risk score of {HIGH_RISK} or more."),
+			"Case definitions, possible diseases and the AI model's suggestions, as shown to the officer.",
+			plain=of(len(listed), len(judged), "reports: the right disease was in the suggested possible diseases")),
+		_measure("priority_caught", "Disease suggestions", "Priority disease cases the suggestions caught",
+			_pct(len(prio_caught), len(prio)), f"{len(prio)} priority disease reports" if prio else none,
+			"Reports that ended up a priority disease (such as cholera) where that disease was in the suggestions. "
+			"A missed case costs more than a false alarm, so the target is higher.", target=90,
+			plain=of(len(prio_caught), len(prio), "reports that turned out to be a priority disease: that disease was in the suggestions")),
+		_measure("risk_agree", "Risk score", "Risk score agreed with the officer's decision", _pct(len(agree), len(decided)),
+			f"{len(decided)} events decided" if decided else none,
+			f"High or very high risk (score {HIGH_RISK} or more) and the officer confirmed or escalated, or lower risk and the "
+			"officer discarded or closed it. A low result means the risk settings need a review with the officers.", target=80,
+			plain=(of(len(agree), len(decided), "decided events: the risk score agreed with the officer's decision")
+				+ (f" ({high_not} high risk but not confirmed, {low_yes} lower risk but confirmed or escalated)" if high_not or low_yes else ""))),
+		_measure("ack_time", "Risk score", "Time to acknowledge an alert (median)", ack_med,
+			f"{len(ack)} events where verification started" if ack else none,
+			"From the event arriving to someone starting verification, to show alerts are acted on. No target.", unit=ack_unit,
+			plain=f"Half of the {len(ack)} events had verification started within {ack_text}" if ack else ""),
 		_measure("voice", "Voice notes", "Details from voice notes that officers accepted", _pct(accepted, offered),
 			f"{offered} details on {len(voice)} reports" if offered else none,
-			"Symptoms, age and other details picked from voice notes, against what officers added to the report."),
-		_measure("wer", "Speech to text", "Words heard correctly", speech_avg, speech_based,
-			"Each speech model is tested on recordings where the right words are known (average of the languages)."),
+			"Symptoms, age and other details picked from voice notes, against what officers added to the report.", target=85,
+			plain=of(accepted, offered, "details picked from voice notes were kept by the officer")),
+		_measure("wer", "Speech to text", "Word error rate", wer, speech_based,
+			"Share of words heard wrongly when each speech model is tested on recordings where the right words are known "
+			"(average of the languages). Lower is better.", target=25, at_most=True,
+			plain=f"Of every 100 words in the test recordings, {wer:g} were heard wrong" if wer is not None else "No test results from the AI server yet"),
 		_measure("answer_rate", "Data Assistant", "Questions answered from KRCS documents", rate,
 			f"{questions} questions" if questions else none,
-			"Questions answered from approved KRCS documents (target 75% or more).", target=75),
+			"Questions answered from approved KRCS documents. Others go to a person, not a guess. Questions about using the "
+			"app are not counted.", target=70,
+			plain=of(usable, guidance, "questions were answered from KRCS documents; the rest went to a person")),
 		_measure("helpful", "Data Assistant", "Answers rated helpful", helpful,
 			"of the answers users rated" if helpful is not None else none,
-			"Users can mark an answer helpful or not."),
+			"Users can mark an answer helpful or not. No target.",
+			plain=of(said_yes, rated, "rated answers were marked helpful")),
+		_measure("alerts_real", "Epi Trends alerts", "Rise alerts that turned out real", _pct(real, reviewed),
+			f"{reviewed} alerts decided" if reviewed else none,
+			"Epi Trends rise alerts that officers have decided on. Real: investigated in the Review Queue and the event was "
+			"confirmed or escalated. False alarm: marked as reviewed (no action needed or a data error), or the investigation "
+			"was discarded or closed with no event found. Alerts still waiting or being investigated are not counted.",
+			target=75,
+			plain=(of(real, reviewed, "rise alerts officers decided on turned out real")
+				+ (f"; the other {false} {'was a false alarm' if false == 1 else 'were false alarms'}" if false else ""))),
+		_measure("images", "Image classification", "Photos classified correctly", None, "Not in use yet",
+			"Photos of skin conditions, once labelled reference images are available.", target=80, not_in_use=True,
+			plain="Not in use yet: it needs labelled photos from KRCS"),
 	]
+
+
+def _assistant_counts(f):
+	"""(answered from documents, guidance questions, rated helpful, rated) for the Data Assistant sentences."""
+	if not frappe.db.table_exists("Chatbot Query Log"):
+		return 0, 0, 0, 0
+	from surveillance.chatbot_log import MATCHED, NOT_GUIDANCE
+	rows = frappe.get_all("Chatbot Query Log", filters={"level": "Conversation", "creation": ["between", [f.start, f.end]]},
+		fields=["outcome", "access_decision", "feedback_helpful"], limit_page_length=0)
+	guidance = [r for r in rows if r.outcome not in NOT_GUIDANCE and r.access_decision != "DENY"]
+	rated = [r for r in rows if r.feedback_helpful]
+	return (sum(1 for r in guidance if r.outcome in MATCHED), len(guidance), sum(1 for r in rated if r.feedback_helpful == "Yes"),
+		len(rated))
 
 
 def _speech_correct():
@@ -643,7 +772,7 @@ def _voice_reviews(f):
 	if not frappe.db.table_exists("Voice Extraction Review"):
 		return []
 	rows = frappe.get_all("Voice Extraction Review", filters={"reviewed_on": ["between", [f.start, f.end]]},
-		fields=["case_report", "offered", "accepted"], limit_page_length=0)
+		fields=["case_report", "offered", "accepted", "reviewed_on"], limit_page_length=0)
 	if not rows or not (f.region or f.sub_county):
 		return rows
 	subs = _subs()
@@ -705,11 +834,13 @@ def _r38(f):
 	def shown(s):
 		return "; ".join(f"{i + 1}. {name(k)} ({SOURCE_LABEL.get(s.sources.get(k), s.sources.get(k) or '')})" for i, k in enumerate(s.shownKeys))
 	return {
-		"cards": [_card(m["key"], m["part"], "—" if m["value"] is None else f"{m['value']}%",
-			AI_CARD_NOTE.get(m["key"], m["measure"]).lower() if m["value"] is not None else "No data yet") for m in measures],
+		"cards": [dict(_card(m["key"], m["part"], "—" if m["value"] is None else f"{m['value']}{m['unit']}",
+			(AI_CARD_NOTE.get(m["key"], m["measure"]).lower() if m["value"] is not None else "No data yet")
+			+ (f" · target {m['targetText']}" if m.get("targetText") else "")), status=m.get("status")) for m in measures],
 		"extraCharts": [
-			_chart("speech", "Speech to text: words heard correctly, by language", "bar", [x[0] for x in speech],
-				[{"label": "% of words correct", "data": [x[1] for x in speech]}], "Latest test of each speech model"),
+			_chart("speech", "Speech to text: word error rate, by language", "bar", [x[0] for x in speech],
+				[{"label": "% of words wrong", "data": [round(100 - x[1], 1) for x in speech]}],
+				"Latest test of each speech model. Target 25% or less"),
 		],
 		"measures": measures,
 		"charts": [
@@ -731,6 +862,8 @@ def _r38(f):
 		"columns": [("report", "Report"), ("date", "First shown"), ("subCounty", "Sub-county"), ("first", "First suggestion"),
 			("shown", "All suggestions shown"), ("final", "Final disease"), ("settledBy", "Settled by"), ("firstMatched", "First matched"),
 			("inList", "In the list")],
+		"tableTitle": "Disease suggestions",
+		"tables": _r38_tables(f, decided, high, pos),
 		"rows": [{"report": s.case_report, "date": _dt(s.predicted_on), "subCounty": s.subCounty,
 			"first": f"{name(s.shownKeys[0])} ({SOURCE_LABEL.get(s.sources.get(s.shownKeys[0]), '')})" if s.shownKeys else "None",
 			"shown": shown(s), "final": name(s.final), "settledBy": s.settledBy or "Not settled yet",
@@ -738,6 +871,47 @@ def _r38(f):
 			"inList": ("Yes" if s.final in s.shownKeys else "No") if s.judged else ""}
 			for s in sorted(sugg, key=lambda s: str(s.predicted_on), reverse=True)],
 	}
+
+
+def _r38_tables(f, decided, high, pos):
+	"""The other AI parts' records for the R38 detail view (KRCS 30 Nov 2026): risk score, voice notes, Data Assistant
+	and Epi Trends alerts. Speech to text has only the model tests (in the chart)."""
+	from surveillance.chatbot_log import MATCHED, NOT_GUIDANCE
+	tables = [{"key": "risk", "title": "Risk score", "columns": [("event", "Event"), ("disease", "Disease"),
+		("subCounty", "Sub-county"), ("score", "Risk score"), ("highRisk", f"High risk ({HIGH_RISK} or more)"),
+		("decision", "Officer's decision"), ("against", "Went against the risk level"), ("decided", "Decided on")],
+		"rows": [{"event": e.name, "disease": e.disease_name or "", "subCounty": e.sub_county or "", "score": cint(e.risk_score),
+			"highRisk": "Yes" if high(e) else "No", "decision": e.decision, "against": "Yes" if high(e) != pos(e) else "No",
+			"decided": _dt(e.decided_on)}
+			for e in sorted(decided, key=lambda e: str(e.decided_on), reverse=True)]}]
+
+	voice = _voice_reviews(f)
+	tables.append({"key": "voice", "title": "Voice notes", "columns": [("report", "Report"), ("reviewed", "Checked on"),
+		("offered", "Details picked from the voice note"), ("accepted", "Accepted by the officer")],
+		"rows": [{"report": v.case_report, "reviewed": _dt(v.get("reviewed_on")), "offered": cint(v.offered),
+			"accepted": min(cint(v.accepted), cint(v.offered))} for v in sorted(voice, key=lambda v: str(v.get("reviewed_on")), reverse=True)]})
+
+	chat = []
+	if frappe.db.table_exists("Chatbot Query Log"):
+		chat = frappe.get_all("Chatbot Query Log", filters={"level": "Conversation", "creation": ["between", [f.start, f.end]]},
+			fields=["creation", "query_text", "outcome", "access_decision", "feedback_helpful"], order_by="creation desc",
+			limit_page_length=0)
+
+	def answered(r):
+		if r.outcome in NOT_GUIDANCE or r.access_decision == "DENY":
+			return "Not counted (not a guidance question)"
+		return "Yes" if r.outcome in MATCHED else "No, sent to a person"
+	tables.append({"key": "assistant", "title": "Data Assistant", "columns": [("asked", "Asked on"), ("question", "Question"),
+		("answered", "Answered from KRCS documents"), ("helpful", "Rated helpful")],
+		"rows": [{"asked": _dt(r.creation), "question": (r.query_text or "")[:300], "answered": answered(r),
+			"helpful": r.feedback_helpful or "Not rated"} for r in chat]})
+
+	alerts = []
+	_epi_alert_reviews(f, alerts)
+	tables.append({"key": "alerts", "title": "Epi Trends alerts", "columns": [("alert", "Alert"), ("disease", "Disease"),
+		("subCounty", "Sub-county"), ("week", "Week of"), ("decided", "Decided on"), ("result", "Result"), ("how", "How it was decided")],
+		"rows": sorted(alerts, key=lambda r: r["decided"], reverse=True)})
+	return tables
 
 
 # ---------- R39 Operational KPI ----------
@@ -797,14 +971,14 @@ def _r39(f):
 	def kpis(rs, evs, ts, facilities):
 		need = [r for r in rs if r.name in hours]
 		got = [hours[r.name] for r in need if hours[r.name] is not None]
-		started = [(e, h) for e in evs if (h := analytics._hours_to_verify(e, acts)) is not None]
-		in_t = sum(1 for e, h in started if h <= analytics.TARGET_HOURS.get(e.severity, 72))
+		t = analytics.timing_summary(evs, acts)   # waiting past the target counts as late (KRCS 30 Nov 2026)
+		started, in_t = [None] * t["started"], t["onTime"]
 		on_time = sum(1 for t in ts if t.status == "Done" and t.completed_on and getdate(t.completed_on) <= getdate(t.due_date))
 		weeks = sum(c["weeks"] for c in facilities)
 		return {"reports": len(rs), "reporters": len({r.reported_by or r.owner for r in rs}), "needReview": len(need),
 			"picked48": _pct(sum(1 for h in got if h <= 48), len(need)), "pickedN": sum(1 for h in got if h <= 48),
 			"medianPicked": round(median(got), 1) if got else None, "events": len(evs), "started": len(started), "inTarget": in_t,
-			"verifiedInTarget": _pct(in_t, len(started)), "tasksDue": len(ts), "tasksOnTimeN": on_time,
+			"verifiedInTarget": _pct(in_t, t["due"]), "verifyDue": t["due"], "tasksDue": len(ts), "tasksOnTimeN": on_time,
 			"tasksOnTime": _pct(on_time, len(ts)), "moh505": _pct(sum(c["reported"] for c in facilities), weeks, 0),
 			"mohWeeks": weeks, "mohReported": sum(c["reported"] for c in facilities)}
 
@@ -826,9 +1000,9 @@ def _r39(f):
 			_card("reports", "Field reports", k["reports"], f"sent by {k['reporters']} different people"),
 			_card("picked48", "Picked up within 48 hours", show(k["picked48"]),
 				f"{k['pickedN']} of {k['needReview']} reports for the Review Queue"
-				+ (f"; half within {k['medianPicked']} h" if k["medianPicked"] is not None else "")),
+				+ (f"; half within {_hours_text(k['medianPicked'])}" if k["medianPicked"] is not None else "")),
 			_card("verified", "Verification started on time", show(k["verifiedInTarget"]),
-				f"{k['inTarget']} of {k['started']} events started; {k['events']} events in all"),
+				f"{k['inTarget']} of {k['verifyDue']} events due, counting those still waiting past their target"),
 			_card("tasks", "Field tasks done by the due date", show(k["tasksOnTime"]), f"{k['tasksOnTimeN']} of {k['tasksDue']} tasks due in the period"),
 			_card("moh505", "MOH 505 reports received", show(k["moh505"]),
 				f"{k['mohReported']} of {k['mohWeeks']} weekly facility reports, latest {_period_weeks(f)} weeks uploaded"
@@ -844,7 +1018,7 @@ def _r39(f):
 		],
 		"columns": [("subCounty", "Sub-county"), ("reports", "Field reports"), ("reporters", "Reporters"),
 			("needReview", "For the Review Queue"), ("picked48", "% picked up within 48 h"), ("medianPicked", "Median hours to pick up"),
-			("events", "Events"), ("started", "Verification started"), ("verifiedInTarget", "% started on time"),
+			("events", "Events"), ("started", "Verification started"), ("verifiedInTarget", "% started on time (of events due)"),
 			("tasksDue", "Tasks due"), ("tasksOnTime", "% tasks done by due date"), ("moh505", "% MOH 505 weeks reported")],
 		"rows": rows,
 		"notes": [
@@ -852,7 +1026,7 @@ def _r39(f):
 			"verification, a decision, changing the disease or adding a note). If officers were already working on that event, "
 			"it counts as picked up at once. Reports outside the Review Queue (other diseases or areas) are not counted.",
 			"Verification started on time: hours from the event being created to \"Start verification\", against the target for "
-			"its priority: critical 24 h, high 48 h, standard 72 h. Only events where verification has started are counted.",
+			"its disease (24, 48 or 72 hours). Events still waiting past their target count as late.",
 			"Field tasks done by the due date: tasks due in the period, marked Done on or before their due date.",
 			"MOH 505 weeks reported: of all facility-weeks in the period (each active facility, each week), how many the "
 			"facility reported, from the uploaded MOH 505 reporting files.",
@@ -872,6 +1046,7 @@ INTEGRATIONS = [
 	("speech", "Speech to text", ["Voice note transcription failed%"], "transcription", None),
 	("weather", "Weather data", ["Weather import failed%"], "import_weather", 48),
 ]
+INTEGRATION_STATUS_TEXT = {"OK": "Working", "Warning": "Needs a look", "Down": "Down", "Not set up": "Not set up yet"}
 RECENT_HOURS = 24        # errors in the last day make an integration "Needs a look"; older ones are only listed
 MOH505_LATE_DAYS = 14    # the newest MOH 505 week loaded should be at most two weeks old
 
@@ -882,7 +1057,7 @@ def _errors(titles, f):
 	out = []
 	for t in titles:
 		out += frappe.get_all("Error Log", filters={"method": ["like", t], "creation": ["between", [f.start, f.end]]},
-			fields=["name", "method", "creation"], limit_page_length=0)
+			fields=["name", "method", "creation", "error"], limit_page_length=0)
 	return out
 
 
@@ -899,10 +1074,13 @@ def _r40(f):
 	from surveillance.hq_dashboard import _latest
 	now = now_datetime()
 	recent = now - timedelta(hours=RECENT_HOURS)
-	rows, all_errors = [], []
+	rows, all_errors, error_rows = [], [], []
 	for key, name, titles, job, every in INTEGRATIONS:
 		errs = _errors(titles, f)
 		all_errors += [(name, e.creation) for e in errs]
+		error_rows += [{"when": _dt(e.creation), "integration": name, "error": e.method or "",
+			"meaning": _plain_error(_last_line(e.error), e.method), "exact": _last_line(e.error),
+			"log": e.name} for e in errs]
 		runs = _jobs(job, f)
 		failed = [r.creation for r in runs if r.status == "Failed"]
 		notes, late = [], False
@@ -960,15 +1138,14 @@ def _r40(f):
 		# good sync is over (KRCS 18 Nov 2026)
 		since = max(recent, get_datetime(last)) if last else recent
 		recent_problems = sum(1 for e in errs if get_datetime(e.creation) > since) + sum(1 for c in failed if get_datetime(c) > since)
-		if errs:
-			kinds = Counter(e.method for e in errs)
+		if errs:   # short: the exact errors are in the Errors table (KRCS 30 Nov 2026)
 			latest_err = max(get_datetime(e.creation) for e in errs)
-			what = ", ".join(f"{k} ({n})" for k, n in kinds.most_common(3))
+			n = len(errs)
+			when = latest_err.strftime("%-d %b, %H:%M")
 			if recent_problems:
-				notes.append(f"Errors: {what}; last at {_dt(latest_err)}, with no good data since")
+				notes.append(f"{n} error{'' if n == 1 else 's'}, the last on {when}, and no good data since")
 			else:
-				notes.append(f"Recovered: {what} in this period, last at {_dt(latest_err)}; working since"
-					+ (f" (last good data {_dt(last)})" if last else ""))
+				notes.append(f"Working again after {n} error{'' if n == 1 else 's'} (the last on {when})")
 		if not last and not errs and not failed:
 			status = "Not set up"
 		elif (late and recent_problems) or (not last and recent_problems):
@@ -977,7 +1154,8 @@ def _r40(f):
 			status = "Warning"
 		else:
 			status = "OK"
-		rows.append({"integration": name, "status": status, "lastData": _dt(last) or "never", "errors": len(errs),
+		rows.append({"integration": name, "status": status, "statusText": INTEGRATION_STATUS_TEXT[status],
+			"lastData": _dt(last) or "never", "errors": len(errs),
 			"lastError": _dt(max((e.creation for e in errs), default=None)), "failed": len(failed), "note": ". ".join(n[:1].upper() + n[1:] for n in notes)})
 	per_day = Counter(getdate(c) for _n, c in all_errors)
 	days = [add_days(f.from_d, i) for i in range((f.to_d - f.from_d).days + 1)]
@@ -990,14 +1168,19 @@ def _r40(f):
 			_card("errors", "Errors logged", len(all_errors), "in the whole period"),
 		],
 		"charts": [
-			_chart("by_integration", "Problems by integration, in the period", "hbar", [r["integration"] for r in rows],
+			_chart("by_integration", "Errors and failed items by integration", "hbar", [r["integration"] for r in rows],
 				[{"label": "Errors", "data": [r["errors"] for r in rows]}, {"label": "Failed items", "data": [r["failed"] for r in rows]}]),
 			_chart("per_day", "Integration errors per day", "bar", [d.strftime("%-d %b") for d in days],
 				[{"label": "Errors", "data": [per_day.get(d, 0) for d in days]}]),
 		],
-		"columns": [("integration", "Integration"), ("status", "Status"), ("lastData", "Last data received"),
+		"columns": [("integration", "Integration"), ("statusText", "Status"), ("lastData", "Last data received"),
 			("errors", "Errors in the period"), ("lastError", "Last error"), ("failed", "Failed items"), ("note", "Notes")],
 		"rows": rows,
+		"tableTitle": "Integrations",
+		# each integration error with the exact error (KRCS 30 Nov 2026)
+		"tables": [{"key": "errors", "title": "Errors", "columns": [("when", "When"), ("integration", "Integration"),
+			("error", "What failed"), ("meaning", "What it means"), ("exact", "Exact error"), ("log", "Error Log entry")],
+			"rows": sorted(error_rows, key=lambda r: r["when"], reverse=True)[:500]}],
 		"notes": [
 			"OK: data is arriving and there were no errors in the last 24 hours. Needs a look: errors or failed items in the "
 			"last 24 hours, or no new data for longer than expected (CBS 24 hours, weather 48 hours, MOH 505: newest week "
@@ -1028,6 +1211,17 @@ def _r40b(f):
 	except Exception:
 		scheduler = "—"
 	err_day = Counter(getdate(e.creation) for e in errors)
+	groups = {}   # the exact error -> how often, where, first and last seen (KRCS 30 Nov 2026)
+	for e in errors:
+		exact = _last_line(e.error) or (e.method or "Unknown error")
+		g = groups.setdefault(exact, {"error": exact, "where": Counter(), "times": 0, "first": e.creation, "last": e.creation, "log": e.name})
+		g["times"] += 1
+		g["where"][e.method or "Unknown"] += 1
+		if get_datetime(e.creation) < get_datetime(g["first"]):
+			g["first"] = e.creation
+		if get_datetime(e.creation) > get_datetime(g["last"]):
+			g["last"], g["log"] = e.creation, e.name
+	grouped = sorted(groups.values(), key=lambda g: (-g["times"], str(g["last"])))
 	job_day = Counter(getdate(j.creation) for j in jobs)
 	ok_day = Counter(getdate(x.creation) for x in logins if x.status == "Success")
 	bad_day = Counter(getdate(x.creation) for x in logins if x.status != "Success")
@@ -1046,7 +1240,7 @@ def _r40b(f):
 	labels = [d.strftime("%-d %b") for d in days]
 	return {
 		"cards": [
-			_card("errors", "Application errors", len(errors), "from the Error Log"),
+			_card("errors", "Errors", len(errors), f"{len(groups)} different error{'' if len(groups) == 1 else 's'}"),
 			_card("jobs", "Background jobs failed", len(jobs), f"scheduler is {scheduler.lower()}" if scheduler != "—" else ""),
 			_card("users", "People who signed in", len({x.user for x in logins if x.status == "Success"})),
 			_card("failed_logins", "Failed sign-ins", sum(bad_day.values())),
@@ -1054,15 +1248,15 @@ def _r40b(f):
 		],
 		"charts": [
 			_chart("errors_day", "Errors and failed jobs per day", "bar", labels,
-				[{"label": "Application errors", "data": [err_day.get(d, 0) for d in days]},
+				[{"label": "Errors", "data": [err_day.get(d, 0) for d in days]},
 				 {"label": "Failed jobs", "data": [job_day.get(d, 0) for d in days]}]),
 			_chart("logins_day", "Sign-ins per day", "line", labels,
 				[{"label": "Signed in", "data": [ok_day.get(d, 0) for d in days]},
 				 {"label": "Failed", "data": [bad_day.get(d, 0) for d in days]}]),
-			_counter_chart("top_errors", "Most frequent errors", "hbar", Counter((e.method or "Unknown")[:60] for e in errors),
-				label="Errors", limit=10),
+			_chart("top_errors", "Most frequent errors", "hbar", [g["error"] for g in grouped[:10]],
+				[{"label": "Times", "data": [g["times"] for g in grouped[:10]]}]),
 		],
-		"columns": [("day", "Day"), ("errors", "Application errors"), ("jobsFailed", "Failed jobs"), ("signedIn", "People signed in"),
+		"columns": [("day", "Day"), ("errors", "Errors"), ("jobsFailed", "Failed jobs"), ("signedIn", "People signed in"),
 			("failedLogins", "Failed sign-ins"), ("waiting", "Reports waiting on phones"), ("syncFailed", "Phone sends failed"),
 			("longestWait", "Longest wait on a phone (min)")],
 		"rows": [{"day": str(d), "errors": err_day.get(d, 0), "jobsFailed": job_day.get(d, 0), "signedIn": len(users_day.get(d, ())),
@@ -1070,11 +1264,44 @@ def _r40b(f):
 			"syncFailed": sync_day[d][1] if d in sync_day else "", "longestWait": sync_day[d][2] if d in sync_day else ""}
 			for d in reversed(days)],
 		"tableTitle": "Day by day",
-		# second table: each application error, what it was
-		"tables": [{"key": "errors", "title": "Application errors", "columns": [("when", "When"), ("error", "Error"),
-			("message", "Message")],
-			"rows": [{"when": _dt(e.creation), "error": e.method or "Unknown", "message": _last_line(e.error)} for e in errors[:500]]}],
+		# second table: each different error, word for word, how often and where (KRCS 30 Nov 2026)
+		"tables": [{"key": "errors", "title": "Errors", "columns": [("meaning", "What it means"), ("error", "Exact error"),
+			("where", "Where it happened"), ("times", "Times"), ("first", "First seen"), ("last", "Last seen"), ("log", "Latest Error Log entry")],
+			"rows": [{"meaning": _plain_error(g["error"], next(iter(g["where"]), "")), "error": g["error"], "where": "; ".join(f"{k} ({n})" if len(g["where"]) > 1 else k for k, n in g["where"].most_common(3)),
+				"times": g["times"], "first": _dt(g["first"]), "last": _dt(g["last"]), "log": g["log"]} for g in grouped[:500]]}],
 	}
+
+
+def _plain_error(exact, where=""):
+	"""What an error means, in plain words, for people who are not developers (KRCS 30 Nov 2026). The exact error is
+	always shown next to it."""
+	import re
+	e = exact or ""
+	host = re.search(r"host='([^']+)'", e)
+	place = host.group(1) if host else ""
+	known = {"10.249.99.50": "the AI server", "cbs.redcross.or.ke": "the CBS server", "localhost": "a service on this server"}
+	place = known.get(place, place)
+	low = e.lower()
+	if any(k in low for k in ("connectionerror", "connecttimeout", "read timed out", "max retries exceeded", "timed out",
+			"failed to resolve", "connection refused", "name or service not known")):
+		if "mail server" in low or "smtp" in low:
+			return "Emails could not be sent: the email server did not answer"
+		return f"Could not reach {place}" if place else "Could not reach another service"
+	if "outgoingemailerror" in low or "outgoing mail" in low or "email account" in low:
+		return "Emails could not be sent: the email account is not set up"
+	if "permissionerror" in low or "not permitted" in low or "do not have permission" in low:
+		return "Someone tried to open something their role does not allow"
+	if "operationalerror" in low or "deadlock" in low or "lock wait timeout" in low:
+		return "The database was busy or could not be reached"
+	if "doesnotexisterror" in low or "not found" in low:
+		return "Something the system looked for no longer exists"
+	if "validationerror" in low:
+		return "The system refused some data that was not valid"
+	if any(k in low for k in ("typeerror", "attributeerror", "keyerror", "nameerror", "indexerror", "valueerror")):
+		fn = re.search(r"(\w+)\(\)", e)
+		part = fn.group(1) if fn else (where.rsplit(".", 1)[-1] if where and "." in where else "")
+		return f"A bug in the system{f' ({part})' if part else ''}: a developer needs to fix it"
+	return "An unexpected error"
 
 
 def _last_line(trace):
@@ -1085,17 +1312,18 @@ def _last_line(trace):
 
 # What each report shows (KRCS 17 Nov 2026: lighter reports). The builders work out more; these are kept.
 SIMPLE = {
-	"R34": {"cards": ["signals", "people", "grouped", "unmatched"], "charts": ["weeks", "diseases"],
+	"R34": {"cards": ["signals", "people", "grouped", "unmatched"], "charts": ["weeks", "diseases", "subcounties", "channels"],
 		"cols": ["id", "date", "channel", "disease", "subCounty", "status", "people"]},
-	"R35": {"cards": ["events", "priority", "in_target", "median"], "charts": ["severity", "median_week"],
-		"cols": ["id", "disease", "subCounty", "severity", "riskLevel", "status", "created", "hours", "inTarget"]},
+	"R35": {"cards": ["events", "high_risk", "in_target", "median"], "charts": ["risk", "median_week", "status"],
+		"cols": ["id", "disease", "subCounty", "riskLevel", "status", "created", "hours", "target", "inTarget"]},
 	"R36": {"cards": ["events", "decided", "closed", "overdue"], "charts": ["decisions", "tasks"], "cols": None},
 	"R37": {"cards": ["issues", "location", "late", "completeness"], "charts": ["kinds", "facilities"], "cols": None},
-	"R38": {"cards": ["top_suggestion", "risk_precision", "voice", "wer"], "charts": ["speech", "came_from"],
+	"R38": {"cards": ["top_suggestion", "priority_caught", "voice", "wer", "answer_rate", "alerts_real"], "charts": ["speech", "came_from"],
 		"cols": ["report", "date", "subCounty", "first", "final", "settledBy", "firstMatched", "inList"]},
 	"R39": {"cards": ["reports", "picked48", "verified", "tasks"], "charts": ["reports_week", "by_sub"], "cols": None},
-	"R40": {"cards": ["ok", "warning", "down"], "charts": [], "cols": ["integration", "status", "lastData", "note"]},
-	"R40b": {"cards": ["errors", "jobs", "failed_logins", "phones"], "charts": ["errors_day"], "cols": None},
+	"R40": {"cards": ["ok", "warning", "down", "errors"], "charts": ["by_integration", "per_day"],
+		"cols": ["integration", "statusText", "lastData", "errors", "note"]},
+	"R40b": {"cards": ["errors", "jobs", "failed_logins", "phones"], "charts": ["errors_day", "logins_day"], "cols": None},
 }
 
 
@@ -1107,8 +1335,32 @@ def _top(chart):
 	return max(pairs, key=lambda x: x[1]) if pairs else None
 
 
+def _hours_text(h):
+	"""0.4 -> '24 min', 5.2 -> '5.2 h', 50 -> '2.1 days'."""
+	if h is None:
+		return "—"
+	if h < 1:
+		return f"{round(h * 60)} min"
+	if h < 48:
+		return f"{round(h, 1):g} h"
+	return f"{round(h / 24, 1):g} days"
+
+
+def _span(days):
+	"""0.1 -> '2 hours', 2.5 -> '2.5 days'."""
+	try:
+		d = float(days)
+	except (TypeError, ValueError):
+		return f"{days} days"
+	if d < 1:
+		h = max(1, round(d * 24))
+		return f"{h} hour{'' if h == 1 else 's'}"
+	return f"{d:g} day{'' if d == 1 else 's'}"
+
+
 def _in_short(report, out, rows):
-	"""A few plain sentences for the top of the summary, written from the report's own numbers."""
+	"""A few plain sentences for the top of the summary, written from the report's own numbers. The first is the
+	headline; the rest add only what the figures table does not already show (KRCS 30 Nov 2026)."""
 	c = {x["key"]: x for x in out.get("cards", [])}
 	ch = {x["key"]: x for x in out.get("charts", []) + out.get("extraCharts", [])}
 	v = lambda k: c[k]["value"] if k in c else None   # noqa: E731
@@ -1120,69 +1372,116 @@ def _in_short(report, out, rows):
 			top = _top(ch.get(key))
 			if top:
 				s.append(text.format(*top))
-		if v("unmatched"):
-			s.append(f"{v('unmatched')} signals did not match any disease and need an officer to look at them.")
 	elif report == "R35":
-		s.append(f"{v('events')} events were created; {v('priority')} of them critical or high priority.")
-		waiting = sum(1 for r in rows if r.get("hours") == "")
-		if v("in_target") not in (None, "—"):
-			s.append(f"Verification started on time for {v('in_target')} of the events where it started; "
-				f"half started within {v('median')}.")
+		s.append(f"{v('events')} events were created.")
+		waiting = sum(1 for r in rows if str(r.get("hours", "")).startswith("Not started"))
 		if waiting:
 			s.append(f"{waiting} events have not started verification yet.")
 	elif report == "R36":
 		s.append(f"{v('decided')} of {v('events')} events have a decision ({c['decided']['note']}).")
-		s.append(f"{v('closed')} are closed" + (f"; half were closed within {c['days']['value']} days." if c.get("days", {}).get("value") not in (None, "—") else "."))
+		if c.get("days", {}).get("value") not in (None, "—"):
+			s.append(f"Half of the closed events were closed within {_span(c['days']['value'])}.")
 		if v("tasks"):
-			s.append(f"{v('tasks')} field tasks were assigned and {c['tasks']['note']}" + (f"; {v('overdue')} are overdue." if v("overdue") else "."))
+			s.append(f"{v('tasks')} field tasks were assigned and {c['tasks']['note']}.")
 	elif report == "R37":
 		s.append(f"{v('issues')} data issues were found in {v('checked')} field reports and the CBS signals.")
 		top = _top(ch.get("kinds"))
 		if top:
 			s.append(f"The most common issue: {top[0].lower()} ({top[1]}).")
-		if v("completeness") not in (None, "—"):
-			s.append(f"Facilities sent {v('completeness')} of their weekly MOH 505 reports ({c['completeness']['note'].replace('of weekly facility reports, ', '')}).")
 		low = ch.get("facilities")
 		if low and low["labels"]:
 			s.append(f"Lowest: {low['labels'][0]} ({low['series'][0]['data'][0]}% of weeks).")
 	elif report == "R38":
-		for m in out.get("measures", []):
+		def _lc(t):   # lower-case the first word only, so KRCS, Epi Trends and the like keep their capitals
+			words = t.split(" ", 1)
+			return (words[0].lower() if not words[0].isupper() else words[0]) + (" " + words[1] if len(words) > 1 else "")
+		ms = out.get("measures", [])
+		with_target = [m for m in ms if m.get("target") is not None and m["value"] is not None]
+		if with_target:   # against the baselines in the system design (KRCS 27 Nov 2026)
+			met = sum(1 for m in with_target if m.get("status") == "Meets target")
+			s.append(f"{met} of {len(with_target)} measures with data meet their target.")
+		for m in ms:
 			if m["value"] is not None:
-				s.append(f"{m['part']}: {m['measure'].lower()} {m['value']}% ({m['based']}).")
-		missing = [f"{m['part'].lower()} ({m['measure'].lower()})" for m in out.get("measures", []) if m["value"] is None]
+				s.append(f"{m['part']}: {_lc(m['measure'])} {m['value']}{m['unit']} ({m['based']})"
+					+ (f", target {m['targetText']}." if m.get("targetText") else "."))
+		missing = [f"{m['part']} ({_lc(m['measure'])})" for m in ms if m["value"] is None and m.get("status") != "Not in use yet"]
 		if missing:
 			s.append("No data yet for " + "; ".join(missing) + ".")
+		later = [m["part"] for m in ms if m.get("status") == "Not in use yet"]
+		if later:
+			s.append("Not in use yet: " + ", ".join(later) + ".")
 	elif report == "R39":
 		s.append(f"{v('reports')} field reports were sent ({c['reports']['note']}).")
-		s.append(f"{v('picked48')} were picked up by an officer within 48 hours, and verification started on time for {v('verified')} of events.")
-		s.append(f"Field tasks done by the due date: {v('tasks')}.")
 		top = _top(ch.get("by_sub"))
 		if top:
 			s.append(f"Most reports came from {top[0]} ({top[1]}).")
 	elif report == "R40":
 		bad = [r for r in rows if r["status"] in ("Warning", "Down")]
+		ok = sum(1 for r in rows if r["status"] == "OK")
 		if not bad:
 			s.append("All integrations are working normally.")
+		else:
+			down = sum(1 for r in bad if r["status"] == "Down")
+			s.append(f"{ok} of {len(rows)} integrations are working normally; " + ", ".join(x for x in (
+				f"{len(bad) - down} need{'s' if len(bad) - down == 1 else ''} a look" if len(bad) - down else "",
+				f"{down} {'is' if down == 1 else 'are'} down" if down else "") if x) + ".")
 		for r in bad:
 			s.append(f"{r['integration']}: {'down' if r['status'] == 'Down' else 'needs a look'}" + (f" ({r['note']})." if r["note"] else "."))
 		unset = [r["integration"] for r in rows if r["status"] == "Not set up"]
 		if unset:
 			s.append("Not set up yet: " + ", ".join(unset) + ".")
 	elif report == "R40b":
-		s.append(f"{v('errors')} application errors and {v('jobs')} failed background jobs in the period.")
+		s.append(f"{v('errors')} errors and {v('jobs')} failed background jobs in the period.")
 		top = _top(ch.get("top_errors"))
 		if top:
-			s.append(f"Most frequent error: {top[0]} ({top[1]} times).")
-		if v("failed_logins"):
-			s.append(f"{v('failed_logins')} failed sign-ins.")
-		if v("phones"):
-			s.append(f"{v('phones')} phones still have reports waiting to send ({c['phones']['note']}).")
+			s.append(f"Most frequent error: {_plain_error(top[0]).lower()} ({top[1]} times).")
+
 	return [x for x in s if x]
+
+
+def _highlights(report, out, rows):
+	"""Short facts for the grey highlight cards under the figures (KRCS 30 Nov 2026): [{key, label, value, icon}]."""
+	c = {x["key"]: x for x in out.get("cards", [])}
+	ch = {x["key"]: x for x in out.get("charts", []) + out.get("extraCharts", [])}
+	h = []
+
+	def top(key, label, icon, unit=""):
+		t = _top(ch.get(key))
+		if t:
+			h.append({"key": key, "label": label, "value": f"{t[0]} · {t[1]}{unit}", "icon": icon})
+	if report == "R34":
+		top("diseases", "Most reported disease", "disease")
+		top("subcounties", "Most signals from", "place")
+		top("channels", "Most used channel", "channel")
+		top("weeks", "Busiest week", "week", " signals")
+	elif report == "R35":
+		waiting = [r for r in rows if str(r.get("hours", "")).startswith("Not started")]
+		late = sum(1 for r in waiting if r.get("inTarget") == "No, still waiting")
+		h.append({"key": "waiting", "label": "Verification not started yet", "value": f"{len(waiting)} event{'' if len(waiting) == 1 else 's'}",
+			"sub": f"{late} past their target" if late else "none past their target yet", "icon": "wait"})
+		top("risk", "Most common risk level", "risk")
+	elif report == "R36":
+		if c.get("days", {}).get("value") not in (None, "—"):
+			h.append({"key": "days", "label": "Half of the closed events closed within", "value": _span(c["days"]["value"]), "icon": "wait"})
+		if c.get("tasks", {}).get("value"):
+			h.append({"key": "tasks", "label": "Field tasks", "value": f"{c['tasks']['value']} assigned, {c['tasks']['note']}", "icon": "task"})
+	elif report == "R37":
+		top("kinds", "Most common issue", "issue")
+		low = ch.get("facilities")
+		if low and low["labels"]:
+			h.append({"key": "lowest", "label": "Lowest MOH 505 reporting", "value": f"{low['labels'][0]} · {low['series'][0]['data'][0]}% of weeks", "icon": "place"})
+	elif report == "R39":
+		top("by_sub", "Most reports from", "place")
+	return h
 
 
 def _simplify(report, out, rows):
 	keep = SIMPLE.get(report, {})
 	out["inShort"] = _in_short(report, out, rows)
+	out["highlights"] = _highlights(report, out, rows)
+	if report == "R40":   # a row per integration with its status (KRCS 30 Nov 2026)
+		out["integrations"] = [{"name": r["integration"], "status": r["status"], "lastData": r["lastData"],
+			"note": r["note"]} for r in rows]
 	out.pop("notes", None)   # explanations removed (KRCS 17 Nov 2026); the cards say what each number is
 	charts = {x["key"]: x for x in out.get("charts", []) + out.pop("extraCharts", [])}
 	cards = {x["key"]: x for x in out.get("cards", [])}
