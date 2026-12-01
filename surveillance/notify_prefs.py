@@ -98,7 +98,8 @@ def get_my_prefs():
 		out.append({"key": k, "label": label, "about": about,
 			"email": "always" if by_email == "always" else (f"{k}:email" not in off if by_email else None),
 			"push": f"{k}:push" not in off})
-	return out
+	# the Phone switches only mean something for someone with the KRCS app signed in on a phone (KRCS 1 Dec 2026)
+	return {"rows": out, "hasApp": bool(frappe.db.exists("Push Device", {"user": user}))}
 
 
 @frappe.whitelist(methods=["POST"])

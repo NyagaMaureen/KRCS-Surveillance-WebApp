@@ -543,7 +543,6 @@ def apply_idsr_edge_cases():
 	if not frappe.db.exists("Alert Threshold Config", U5_KEY):
 		frappe.get_doc({"doctype": "Alert Threshold Config", "disease_key": U5_KEY, "disease_name": U5_NAME,
 			"category": "Human", "threshold": 5, "priority": "Standard", "is_active": 1,
-			"note": "IDSR edge case approved by KRCS, Oct 2026. Threshold and priority to confirm.",
 			"synonyms": "watery diarrhoea child, dehydration, kuhara mtoto"}).insert(ignore_permissions=True)
 		print("Disease added:", U5_NAME)
 	seed_case_definitions()   # creates the under-5 definition (only if missing)

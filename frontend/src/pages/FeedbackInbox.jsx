@@ -52,8 +52,6 @@ export function FeedbackList({ onCounts }) {
   const cards = [['New', c.new], ['Seen', c.seen], ['Resolved', c.resolved], ['', data ? total : null]]
   return (
     <div>
-      <p className="mb-4 text-sm text-gray-900">Feedback, problems and suggestions sent by users from the Feedback page. A reply reaches the sender as a notification.</p>
-
       {/* red cards like Signals Captured; click one to show only those */}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map(([s, n]) => {

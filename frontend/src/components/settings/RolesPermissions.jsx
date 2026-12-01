@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Lock } from 'lucide-react'
+import { Check, Lock, Search, X } from 'lucide-react'
 import { getRoleCapabilities, setRoleCapability } from '../../api/frappe'
 
 // Roles & Permissions as a table: one permission group at a time, a row per role, a column per permission.
 // Ticking a box saves straight away. System roles (full access) are shown ticked and locked.
+// KRCS 1 Dec 2026: a clearer search box above the permission groups.
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-gray-400'
 
 // short column heading: "Settings: Notifications" -> "Notifications"
@@ -16,6 +17,17 @@ const LEVELS = [
   ['Sub-county and county', ['Surveillance Officer', 'SCDSC', 'County MOH / PHEOC']],
   ['National', ['Public Health HQ', 'MOH DDSR (National)']],
   ['System', ['Data & AI Administrator', 'System Administrator']],
+]
+
+// the permission groups under the same headings as the sidebar (KRCS 1 Dec 2026); anything new goes under Other
+const SECTIONS = [
+  ['Overview', ['Dashboard']],
+  ['Surveillance and response', ['Signals Captured', 'Review Queue', 'Event Steps & Tasks']],
+  ['Data and insights', ['KRCS Data Assistant', 'Data Explorer', 'Monitoring Reports', 'Data Quality']],
+  ['Data management', ['Response Protocols', 'MOH 505 Facility Reports', 'Context Data']],
+  ['System settings', ['AI Risk Engine', 'AI Performance', 'AI Knowledge Base', 'AI Assistant Query Log', 'Alert Thresholds',
+    'Reporting Channels', 'Data and Database', 'Notifications and System', 'Feedback Received', 'Help Center Content']],
+  ['Security', ['Users and Roles', 'Audit Log', 'Security Settings', 'Workspaces']],
 ]
 
 export default function RolesPermissions({ roles = [], users = [], initialRole = '', onRoleChange }) {
@@ -58,6 +70,16 @@ export default function RolesPermissions({ roles = [], users = [], initialRole =
     caps.forEach((c) => { if (!m.has(c.category)) m.set(c.category, []); m.get(c.category).push(c) })
     return [...m.entries()].map(([name, list]) => ({ name, caps: list }))   // the server sends them in the menu's order
   }, [caps])
+  const sections = useMemo(() => {
+    const placed = new Set()
+    const out = SECTIONS.map(([label, names]) => {
+      const gs = names.map((n) => groups.find((g) => g.name === n)).filter(Boolean)
+      gs.forEach((g) => placed.add(g.name))
+      return { label, groups: gs }
+    })
+    out.push({ label: 'Other', groups: groups.filter((g) => !placed.has(g.name)) })
+    return out.filter((x) => x.groups.length)
+  }, [groups])
   const q = query.trim().toLowerCase()
   const current = q
     ? { name: 'Search results', caps: caps.filter((c) => `${c.name} ${c.description || ''} ${c.category}`.toLowerCase().includes(q)) }
@@ -109,22 +131,55 @@ export default function RolesPermissions({ roles = [], users = [], initialRole =
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white">
-      {/* permission groups */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 p-4">
-        {groups.map((g) => {
-          const on = !q && current && g.name === current.name
-          return (
-            <button key={g.name} type="button" onClick={() => { setGroup(g.name); setQuery('') }} aria-pressed={on}
-              className={['rounded-full border px-3 py-1.5 text-sm', on ? 'border-red-600 bg-red-600 font-semibold text-white' : 'border-gray-200 bg-white text-gray-900 hover:border-red-200', FOCUS].join(' ')}>
-              {g.name} <span className={on ? 'text-white' : 'text-gray-500'}>{g.caps.length}</span>
-            </button>
-          )
-        })}
-        <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" placeholder="Find a permission" aria-label="Find a permission"
-          className={`ml-auto h-9 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm sm:w-56 ${FOCUS}`} />
+      {/* find a permission, or pick a group */}
+      <div className="border-b border-gray-200 p-4">
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-bold text-gray-900">Find a permission</span>
+          <span className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} type="text" role="searchbox" placeholder="For example: export, map, verify"
+              className={`h-10 w-full rounded-lg border border-gray-300 bg-white pl-9 pr-9 text-sm text-gray-900 ${FOCUS}`} />
+            {query && (
+              <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:text-gray-900 ${FOCUS}`}>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </span>
+        </label>
       </div>
+      {q && !loading && <p className="border-b border-gray-200 px-4 py-2 text-sm text-gray-900">{current.caps.length} permission{current.caps.length === 1 ? '' : 's'} found for “{query.trim()}”</p>}
 
-      <p className="border-b border-gray-200 px-4 py-2 text-xs text-gray-600">Tick a box to give a role that permission; it saves straight away. Hover a heading to see what it allows.</p>
+      <div className="flex flex-col lg:flex-row">
+      {/* the groups down the left, under the sidebar's headings */}
+      {/* phones and tablets: the same groups in a drop-down, so the table is not pushed far down */}
+      <div className="border-b border-gray-200 p-4 lg:hidden">
+        <select aria-label="Permission group" value={q ? '' : current?.name || ''} onChange={(e) => { setGroup(e.target.value); setQuery('') }}
+          className={`h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 ${FOCUS}`}>
+          {q && <option value="">Search results</option>}
+          {sections.map((sec) => (
+            <optgroup key={sec.label} label={sec.label}>
+              {sec.groups.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <nav aria-label="Permission groups" className="hidden shrink-0 py-3 lg:sticky lg:top-0 lg:block lg:max-h-[calc(100vh-8rem)] lg:w-64 lg:self-start lg:overflow-y-auto lg:border-r lg:border-gray-200">
+        {sections.map((sec) => (
+          <div key={sec.label} className="mb-2">
+            <p className="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-500">{sec.label}</p>
+            {sec.groups.map((g) => {
+              const on = !q && current && g.name === current.name
+              return (
+                <button key={g.name} type="button" onClick={() => { setGroup(g.name); setQuery('') }} aria-current={on ? 'true' : undefined}
+                  className={['block w-full border-l-4 px-4 py-1.5 text-left text-sm', on ? 'border-red-600 bg-red-50 font-semibold text-red-700' : 'border-transparent text-gray-900 hover:bg-gray-50', FOCUS].join(' ')}>
+                  {g.name}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
+      <div className="min-w-0 flex-1">
       {loading ? (
         <p className="p-10 text-center text-sm text-gray-500">Loading permissions…</p>
       ) : !current || !current.caps.length ? (
@@ -142,7 +197,7 @@ export default function RolesPermissions({ roles = [], users = [], initialRole =
                     {shortName(c.name)}
                   </th>
                 ))}
-                {!q && <th scope="col" className="w-20 px-2 py-3 text-center align-bottom text-xs font-bold text-gray-900">All</th>}
+                {!q && <th scope="col" className="w-24 whitespace-nowrap px-3 py-3 text-center align-bottom text-xs font-bold text-gray-900">Whole group</th>}
               </tr>
             </thead>
             {levels.map((lvl) => (
@@ -177,8 +232,8 @@ export default function RolesPermissions({ roles = [], users = [], initialRole =
                     {!q && (
                       <td className="px-2 py-3 text-center">
                         {!isLocked && (
-                          <button type="button" onClick={() => toggleRow(r.role)} className={`rounded text-xs font-semibold text-red-700 hover:underline ${FOCUS}`}>
-                            {current.caps.every((c) => enabled[r.role]?.[c.key]) ? 'None' : 'All'}
+                          <button type="button" onClick={() => toggleRow(r.role)} className={`whitespace-nowrap rounded text-xs font-semibold text-gray-700 underline underline-offset-2 hover:text-gray-900 ${FOCUS}`}>
+                            {current.caps.every((c) => enabled[r.role]?.[c.key]) ? 'Clear all' : 'Tick all'}
                           </button>
                         )}
                       </td>
@@ -191,6 +246,9 @@ export default function RolesPermissions({ roles = [], users = [], initialRole =
           </table>
         </div>
       )}
+
+      </div>
+      </div>
 
       {toast.show && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm text-white shadow-lg">

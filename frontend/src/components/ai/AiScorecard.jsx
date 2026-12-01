@@ -64,7 +64,7 @@ export function AiStatCards({ measures, className = '' }) {
 
 // Meets target / Below target / No data yet / Not in use yet, in words (a ✓ for met), never colour alone
 export function StatusText({ status, className = '' }) {
-  if (!status) return <span className={`text-sm text-gray-700 ${className}`}>—</span>
+  if (!status) return <span className={`text-sm text-gray-700 ${className}`}>No target set</span>   // a measure KRCS set no target for (KRCS 1 Dec 2026)
   const met = status === 'Meets target'
   const off = status === 'Below target' || status === 'Above target'
   const text = status === 'Not enough data yet' ? 'No data yet' : status
@@ -118,7 +118,7 @@ function AiTable({ rows, measures }) {
           </p>
           <p className="text-xs text-gray-900">{m.plain || m.measure}</p>
         </td>
-        <td className={`px-4 py-3 text-right font-bold tabular-nums text-gray-900 ${main ? 'text-lg' : ''}`}>{fmt(m)}</td>
+        <td className="px-4 py-3 text-right text-lg font-bold tabular-nums text-gray-900">{fmt(m)}</td>
         <td className="hidden px-4 py-3 text-right tabular-nums text-gray-900 sm:table-cell">{m.targetText || '—'}</td>
         <td className="px-4 py-3">
           <StatusText status={m.status} />

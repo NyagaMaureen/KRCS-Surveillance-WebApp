@@ -112,10 +112,7 @@ export default function AuditLog() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-brand-navy">Audit Log</h2>
-          <p className="mt-0.5 text-sm text-gray-900">
-            Who did what and when: records created, changed and deleted, every step on Review Queue events, AI outputs and
-            their review, reports viewed and exported, and sign-ins.
-          </p>
+          <p className="mt-0.5 text-sm text-gray-900">Who did what in the system, and when.</p>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={load} disabled={loading} className={`inline-flex h-10 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 hover:bg-gray-50 ${FOCUS}`}>

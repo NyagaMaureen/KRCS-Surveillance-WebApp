@@ -742,7 +742,7 @@ def ai_measures(f, sugg=None, decided=None):
 				+ (f"; the other {false} {'was a false alarm' if false == 1 else 'were false alarms'}" if false else ""))),
 		_measure("images", "Image classification", "Photos classified correctly", None, "Not in use yet",
 			"Photos of skin conditions, once labelled reference images are available.", target=80, not_in_use=True,
-			plain="Not in use yet: it needs labelled photos from KRCS"),
+			plain="Not in use yet"),
 	]
 
 

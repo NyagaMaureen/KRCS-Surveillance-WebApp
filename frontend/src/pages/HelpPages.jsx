@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, ChevronDown, ExternalLink, FileText, PlaySquare, Mail, Phone, Clock, Send, Plus, Settings, HelpCircle, ArrowRightLeft,
-  ClipboardCheck, BarChart3, Sparkles, UserCog, Compass } from 'lucide-react'
+  ClipboardCheck, BarChart3, Sparkles, UserCog, Compass, Upload } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import { getFaqs, getHelpContact, submitSupportTicket, getHelpResources } from '../api/frappe'
 
@@ -12,6 +12,7 @@ import { getFaqs, getHelpContact, submitSupportTicket, getHelpResources } from '
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-gray-400'
 const LANGS = ['English', 'Kiswahili']
 
+// Contact Us has no link; Guides and Video Tutorials have Upload, which opens the add form (KRCS 1 Dec 2026)
 function Header({ title, note, canManage, tab }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -19,7 +20,11 @@ function Header({ title, note, canManage, tab }) {
         <h2 className="text-xl font-bold text-gray-900">{title}</h2>
         <p className="text-sm text-gray-900">{note}</p>
       </div>
-      {canManage && <Link to={`/help-center-content?tab=${tab}`} className={`text-sm font-semibold text-red-700 hover:underline ${FOCUS}`}>Change this page</Link>}
+      {canManage && tab !== 'contact' && (
+        <Link to={`/help-center-content?tab=${tab}&add=1`} className={`inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700 ${FOCUS}`}>
+          <Upload className="h-4 w-4" aria-hidden="true" /> Upload
+        </Link>
+      )}
     </div>
   )
 }

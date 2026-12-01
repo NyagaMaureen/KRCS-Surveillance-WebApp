@@ -910,12 +910,6 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
         { key: 'symptoms', label: '2. Ask about the symptoms', done: reports.length > 0 && waiting.length === 0 && symptomsLeft === 0 },
         { key: 'questions', label: '3. Questions about this signal', done: questions.length > 0 && unanswered.length === 0 },
       ]} />
-      {/* what to do on this tab, in one line (KRCS 30 Nov 2026: the long sentence at the top was too much) */}
-      <p className="-mt-2 mb-4 text-sm text-gray-900">{{
-        call: 'Call each reporter and say whether you spoke to them.',
-        symptoms: 'Ask each reporter you spoke to about these symptoms.',
-        questions: 'Answer these questions about the signal, then confirm.',
-      }[vtab]}</p>
 
       {vtab === 'call' && (
       <>
@@ -963,10 +957,11 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
       <>
       <table className="w-full border-collapse text-sm">
         <tbody>
-          {questions.map((q) => (
+          {questions.map((q, i) => (
             <tr key={q.n} className="border-t border-gray-100">
-              <td className="py-2.5 pr-3 text-gray-900">{q.question}{q.why && <span className="block text-xs text-gray-700">{q.why}</span>}</td>
-              <td className="py-2.5 whitespace-nowrap">
+              <td className="w-14 px-2 py-2.5 text-center align-middle font-semibold text-gray-900">{roman(i + 1)}.</td>
+              <td className="px-3 py-2.5 text-gray-900">{q.question}{q.why && <span className="block text-xs text-gray-700">{q.why}</span>}</td>
+              <td className="px-3 py-2.5 whitespace-nowrap">
                 {editable ? (
                   <MiniSeg label={q.question} options={['Yes', 'No']} value={['Yes', 'No'].includes(q.answer) ? q.answer : null} disabled={busyKey === `q-${q.n}`} onChange={(v) => answerQuestion(q.n, v)} />
                 ) : <span className="font-semibold text-gray-900">{q.answer || '—'}</span>}
@@ -1010,6 +1005,11 @@ function VerificationStep({ event, inv, signals, onInv, onSaved, onError, onDisc
 // What Verification found, read only and short (KRCS 23 Nov 2026): who verified and whom they spoke to, the
 // symptoms asked on the call (first 3, then the rest) and the answer to each question about the signal.
 const _redFlagQ = (q) => q.redFlag ?? String(q.kind || '').toLowerCase().includes('red')
+// i, ii, iii … for the questions about this signal (KRCS 1 Dec 2026)
+function roman(n) {
+  return [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].reduce((out, [v, r]) => { while (n >= v) { out += r; n -= v } return out }, '')
+}
+
 // the call to a CBS volunteer, recorded like a CHP's (KRCS 30 Nov 2026); not needed to confirm
 function CbsCall({ c, tries, busy, canAct, onCall }) {
   if (!c) return null

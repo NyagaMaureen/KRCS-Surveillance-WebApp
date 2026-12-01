@@ -345,10 +345,10 @@ function ResourceForm({ item, kind, workspaces, onClose, onSaved }) {
 
 const EMPTY_RESOURCE = { title: '', description: '', url: '', file: '', sort_order: 10, published: true, everyone: true, workspaces: [] }
 
-function ResourcesTab({ kind, workspaces }) {
+function ResourcesTab({ kind, workspaces, adding = false }) {
   const [items, setItems] = useState(null)
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState(null)
+  const [editing, setEditing] = useState(adding ? EMPTY_RESOURCE : null)   // Upload on Guides / Video Tutorials opens the add form
   const [reload, setReload] = useState(0)
   const label = useMemo(() => Object.fromEntries(workspaces.map((w) => [w.key, w.label])), [workspaces])
   const noun = kind === 'Video' ? 'video' : 'guide'
@@ -443,8 +443,8 @@ export default function HelpCenterContent() {
       </div>
       {tab === 'faqs' && <FaqsTab adding={sp.get('add') === '1'} doneAdding={() => setSp({ tab: 'faqs' }, { replace: true })} />}
       {tab === 'contact' && <ContactTab />}
-      {tab === 'guides' && <ResourcesTab key="Guide" kind="Guide" workspaces={WORKSPACES} />}
-      {tab === 'videos' && <ResourcesTab key="Video" kind="Video" workspaces={WORKSPACES} />}
+      {tab === 'guides' && <ResourcesTab key="Guide" kind="Guide" workspaces={WORKSPACES} adding={sp.get('add') === '1'} />}
+      {tab === 'videos' && <ResourcesTab key="Video" kind="Video" workspaces={WORKSPACES} adding={sp.get('add') === '1'} />}
     </AppShell>
   )
 }
