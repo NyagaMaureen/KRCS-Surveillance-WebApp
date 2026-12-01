@@ -776,7 +776,7 @@ class TestConversation(FrappeTestCase):
 		h.tap("Check report status")
 		self.assertIn("not sent any reports", h.bodies())
 		h.say("RPT-001")
-		self.assertIn("No report *RPT-001*", h.bodies())
+		self.assertIn("could not find report *RPT-001*", h.bodies())
 		h.say("menu")
 		h.tap("My recent reports")
 		self.assertIn("not sent any reports", h.bodies())
@@ -805,7 +805,7 @@ class TestConversation(FrappeTestCase):
 		h = Harness(self, PUBLIC, data=data)
 		h.say("hi")
 		h.say("RPT-001")
-		self.assertIn("No report *RPT-001*", h.bodies())
+		self.assertIn("could not find report *RPT-001*", h.bodies())
 		h.say("rpt 2")
 		self.assertRegex(
 			h.bodies(), r"\*RPT-002\*\n• Condition: Cough[\s\S]*• Status: \*Under investigation\*"
@@ -988,10 +988,10 @@ class TestConversation(FrappeTestCase):
 		h = Harness(self, PUBLIC)
 		h.ctx.settings.welcome_image_url = "https://example.org/krcs-logo.png"
 		h.say("hi")
-		self.assertEqual([m["kind"] for m in h.last], ["image", "buttons"])
+		self.assertEqual([m["kind"] for m in h.last], ["image", "list"])
 		self.assertEqual(h.last[0]["link"], "https://example.org/krcs-logo.png")
 		h.say("hi")
-		self.assertEqual([m["kind"] for m in h.last], ["buttons"])
+		self.assertEqual([m["kind"] for m in h.last], ["list"])
 
 	def test_no_emoji(self):
 		h = Harness(self, STAFF, knowledge=FakeKnowledge(), chatbot=FakeChatbot())
@@ -1031,7 +1031,7 @@ class TestConversation(FrappeTestCase):
 		fill_common_steps(h)
 		finish_without_extras(h)
 		h.tap("Confirm & submit")
-		self.assertIn("could not be saved", h.bodies())
+		self.assertIn("could not be sent just now", h.bodies())
 		self.assertIsNotNone(h.s.draft)
 		self.assertEqual(h.s.state, "r_review")
 
@@ -1833,8 +1833,12 @@ class TestPrivacy(FrappeTestCase):
 		bot, extractor = FakeKnowledge(), FakeExtractor({"symptoms": (["sym-4"], 0.9)})
 		h = self.harness(knowledge=bot, extractor=extractor)
 		h.say("5 children have diarrhoea in Fafi, my number is 0712345678")
-		self.assertIn("Your privacy / Faragha yako", h.bodies())
+		self.assertIn("choose your preferred language", h.bodies())
+		self.assertEqual(h.s.state, "privacy_lang")
+		h.tap("English")
+		self.assertIn("Your privacy", h.bodies())
 		self.assertIn("outside Kenya", h.bodies())
+		self.assertNotIn("Faragha yako", h.bodies())  # one language only
 		self.assertEqual((bot.calls, extractor.calls, h.records), ([], [], []))
 		h.say("what about this?")
 		self.assertEqual(h.s.state, "privacy_notice")  # anything but an answer repeats the notice
@@ -1852,14 +1856,20 @@ class TestPrivacy(FrappeTestCase):
 	def test_hi_goes_on_to_the_welcome_after_agreeing(self):
 		h = self.harness()
 		h.say("hi")
-		h.say("ndiyo")  # typed, in Kiswahili
-		self.assertIn("Welcome to Kenya Red Cross Society", h.bodies())
+		h.tap("Kiswahili")
+		self.assertIn("Faragha yako", h.bodies())
+		self.assertNotIn("Your privacy", h.bodies())
+		h.say("ndiyo")  # typed
+		self.assertEqual(h.records[0]["language"], "sw")
+		self.assertIn("Karibu Kenya Red Cross Society", h.bodies())
 		h.say("hi")
-		self.assertNotIn("Your privacy", h.bodies())  # asked once
+		self.assertNotIn("Faragha yako", h.bodies())  # asked once
+		self.assertNotIn("choose your preferred language", h.bodies())
 
 	def test_declining_takes_nothing_and_points_to_other_ways_to_report(self):
 		h = self.harness(extractor=FakeExtractor({"symptoms": (["sym-4"], 0.9)}))
 		h.say("5 children have diarrhoea")
+		h.tap("English")
 		h.tap("Decline")
 		self.assertEqual(self.events(h), ["Declined"])
 		self.assertIn("call *999* or *112*", h.bodies())
@@ -1867,11 +1877,15 @@ class TestPrivacy(FrappeTestCase):
 		self.assertIsNone(h.s.draft)
 		self.assertEqual(h.ctx.extractor.calls, [])
 		h.say("hello")
-		self.assertIn("Your privacy", h.bodies())  # they can change their mind
+		self.assertIn("Your privacy", h.bodies())  # they can change their mind, in the language they chose
 
 	def test_keywords_cannot_get_past_the_notice(self):
 		h = self.harness()
 		h.say("hi")
+		for word in ("menu", "hi", "cancel"):
+			h.say(word)
+			self.assertEqual(h.s.state, "privacy_lang", word)
+		h.tap("English")
 		for word in ("menu", "hi", "cancel"):
 			h.say(word)
 			self.assertEqual(h.s.state, "privacy_notice", word)
@@ -1880,7 +1894,7 @@ class TestPrivacy(FrappeTestCase):
 		h = self.harness()
 		h.say("emergency")
 		self.assertIn("call *999* or *112* now", h.last[0]["body"])
-		self.assertIn("Your privacy", h.bodies())
+		self.assertIn("choose your preferred language", h.bodies())
 
 	def test_if_the_answer_cannot_be_recorded_the_person_is_not_treated_as_agreeing(self):
 		h = self.harness()
@@ -1891,9 +1905,37 @@ class TestPrivacy(FrappeTestCase):
 
 		h.ctx.on_privacy = fail
 		h.say("hi")
+		h.tap("English")
 		h.tap("Agree")
 		self.assertIn("something went wrong", h.bodies())
 		self.assertIsNone(h.s.privacy_version)
+
+	def test_the_notice_is_in_the_chosen_language_and_a_community_report_does_not_ask_for_it_again(self):
+		h = self.harness()
+		h.say("habari")
+		h.tap("Kiswahili")
+		self.assertEqual([o["title"] for o in h.options()], ["Nakubali", "Sikubali"])
+		h.tap("Nakubali")
+		h.tap("Mwanajamii")
+		self.assertEqual(h.s.state, "r_describe")
+		self.assertNotIn("choose your preferred language", h.bodies())
+
+	def test_the_language_can_be_changed_on_the_notice(self):
+		h = self.harness()
+		h.say("hi")
+		h.tap("English")
+		h.say("lugha")
+		self.assertEqual(h.s.state, "privacy_lang")
+		h.tap("Kiswahili")
+		self.assertIn("Faragha yako", h.bodies())
+		self.assertEqual(h.s.lang, "sw")
+
+	def test_someone_who_already_chose_a_language_goes_straight_to_the_notice(self):
+		h = self.harness()
+		h.s.lang = "sw"
+		h.say("hi")
+		self.assertEqual(h.s.state, "privacy_notice")
+		self.assertIn("Faragha yako", h.bodies())
 
 	def test_a_new_notice_version_asks_again_and_returns_to_the_report(self):
 		h = Harness(self, PUBLIC)
@@ -1920,6 +1962,25 @@ class TestPrivacy(FrappeTestCase):
 			self.assertEqual(h.s.state, "resume")
 			h.tap("Endelea" if lang == "Kiswahili" else "Continue")
 			self.assertEqual(h.s.state, state)
+
+	def test_the_first_menu_and_the_staff_menu_offer_the_privacy_policy_without_typing_the_keyword(self):
+		for phone, lang, label, expected in (
+			(PUBLIC, "English", "Privacy policy", "Office of the Data Protection Commissioner"),
+			(PUBLIC, "Kiswahili", "Sera ya faragha", "Ofisi ya Kamishna wa Ulinzi wa Data"),
+			(STAFF, "English", "Privacy policy", "Office of the Data Protection Commissioner"),
+		):
+			h = Harness(self, phone)
+			if lang == "Kiswahili":
+				h.s.lang = "sw"
+			h.say("hi")
+			if phone == STAFF:
+				h.tap("KRCS Staff")
+			menu_state = h.s.state
+			h.tap(label)
+			self.assertEqual(h.s.state, "privacy")
+			self.assertIn(expected, h.bodies())
+			h.tap("Rudi" if lang == "Kiswahili" else "Back")
+			self.assertEqual(h.s.state, menu_state, (phone, lang))
 
 	def test_withdrawing_deletes_the_draft_records_it_and_asks_again(self):
 		h = self.harness()

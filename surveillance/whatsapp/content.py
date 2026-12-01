@@ -29,19 +29,10 @@ KEYWORDS = {
 	"privacy": {"privacy", "faragha"},
 }
 
-# Draft for approval by the KRCS Data Protection Officer, from the DPIA review. Change the version when the wording
-# changes in substance: everyone is then asked again, and the WhatsApp Consent Log shows which text each person saw.
-PRIVACY_VERSION = "2026-11-draft"
-PRIVACY_NOTICE = f"""*Your privacy / Faragha yako*
-
-Kenya Red Cross collects what you send here to detect and respond to disease outbreaks. Your number, name and report are stored in Kenya and seen only by authorised KRCS staff. WhatsApp (Meta) carries these messages and processes them outside Kenya. Type *PRIVACY* at any time for your rights, or call *{HOTLINE}*.
-
-Kenya Red Cross hukusanya unachotuma hapa ili kugundua na kukabili milipuko ya magonjwa. Nambari, jina na taarifa yako huhifadhiwa Kenya na huonekana kwa wafanyakazi wa KRCS walioidhinishwa pekee. WhatsApp (Meta) hubeba ujumbe huu na kuuchakata nje ya Kenya. Andika *FARAGHA* wakati wowote kujua haki zako, au piga *{HOTLINE}*.
-
-Do you agree? / Je, unakubali?"""
-PRIVACY_DECLINED = f"""We have not taken a report. You can still report by calling *{HOTLINE}* _(free)_ or by telling your Community Health Promoter. If someone's life is in danger, call *999* or *112*.
-
-Hatujapokea taarifa. Bado unaweza kuripoti kwa kupiga *{HOTLINE}* _(bure)_ au kumwambia Mhudumu wako wa Afya ya Jamii. Ikiwa maisha ya mtu yako hatarini, piga *999* au *112*."""
+# Approved by the KRCS Data Protection Officer (November 2026), from the DPIA review. Kept in code on purpose, so a
+# change goes through review. Change the version when the wording changes in substance: everyone is then asked again,
+# and the WhatsApp Consent Log shows which text each person saw (the version, and the language: "privacyNotice" below).
+PRIVACY_VERSION = "2026-11"
 
 HELP_EN = f"""*KRCS Surveillance Support & Hotlines*
 
@@ -414,6 +405,7 @@ T = {
 		"menuStatus": "Check report status",
 		"menuRecent": "My recent reports",
 		"menuHelp": "Help & support",
+		"menuPrivacy": "Privacy policy",
 		"submitReport": "Submit a report",
 		"backToMenu": "Main menu",
 		# Questions: answers are approved Knowledge Base text, quoted as it is (knowledge.py), or the fixed replies below.
@@ -446,7 +438,7 @@ T = {
 		"mineEmpty": "You have not sent any reports yet.",
 		"mineHint": "_Send a reference (e.g. RPT-012) to see one report._",
 		"submitNew": "Submit a new report",
-		"refNotFound": lambda ref: f"No report *{ref}* was found among your reports.",
+		"refNotFound": lambda ref: f"I could not find report *{ref}* among the reports you sent. Check the reference (e.g. RPT-012) and send it again, or type *menu*.",
 		"resume": "*You have an unfinished report.*\nWould you like to continue where you left off?",
 		"paused": lambda minutes: f"*Session paused*\n\nYour session was paused after {minutes} minutes of inactivity. "
 		"Your unfinished report has been kept as a draft.\n\nWould you like to continue where you left off?",
@@ -502,7 +494,7 @@ T = {
 		)
 		+ " presenting with these symptoms? Tap *Just one*, or type the number, e.g. 10.",
 		"countOne": "Just one",
-		"countInvalid": "*Invalid number*\n\nPlease enter a whole number from 1 to 100000.\n\nExample: `10`",
+		"countInvalid": "*Please type a number*\n\nType how many are affected as a whole number, from 1 to 100000.\n\nExample: `10`",
 		"age": lambda n,
 		t: f"{_step_en(n, t, 'Age group')} _(optional)_\nWhat is the age of the sick person(s)?",
 		"exposure": lambda n, t: f"{_step_en(n, t, 'Contact with animals')} _(optional)_\n"
@@ -535,7 +527,7 @@ T = {
 		"onsetYesterday": "Yesterday",
 		"onsetOther": "Specific date",
 		"onsetDate": "Type the date the first symptoms were noticed, as *DD/MM/YYYY* (e.g. 28/09/2026).",
-		"onsetInvalid": "That date is not valid. Use *DD/MM/YYYY*, not in the future and within the last 12 months.",
+		"onsetInvalid": "That date doesn't look right. Type it as *DD/MM/YYYY*, e.g. 28/09/2026. It can't be in the future or more than 12 months ago.",
 		"extra": lambda n, t, count: f"{_step_en(n, t, 'Supporting information')} _(optional)_\n"
 		"Attach any photos, lab results, documents or voice notes, or type extra notes. You can send several."
 		+ (
@@ -558,6 +550,13 @@ T = {
 		"heard": lambda words: f'*From your voice note:*\n_"{words}"_\n\nPlease check the answers below, as the words may not be exact.',
 		"clinicalBoundary": "I can't confirm what illness someone has, or advise on medicines or doses. A health worker needs to examine "
 		"the person, so please take them to the nearest health facility.",
+		"privacyNotice": "*Your privacy*\n\nKenya Red Cross collects what you send here to detect and respond to disease outbreaks. "
+		"Your number, name and report are stored in Kenya and seen only by authorised KRCS staff. WhatsApp (Meta) carries these "
+		f"messages and processes them outside Kenya. Type *PRIVACY* at any time for your rights, or call *{HOTLINE}*.\n\nDo you agree?",
+		"privacyAgree": "Agree",
+		"privacyDecline": "Decline",
+		"privacyDeclined": f"We have not taken a report. You can still report by calling *{HOTLINE}* _(free)_ or by telling your "
+		"Community Health Promoter. If someone's life is in danger, call *999* or *112*.",
 		"privacyFull": "*Your privacy*\n\n*Who:* Kenya Red Cross Society is responsible for your information. "
 		f"Phone {CONTACT['phone']}, {CONTACT['emails'][0]}, {CONTACT['office']}.\n\n"
 		"*Why:* to detect and respond to disease outbreaks.\n\n"
@@ -591,7 +590,7 @@ T = {
 		"cancel": "Discard report",
 		"editPrompt": "*Which section would you like to edit?*",
 		"editBack": "Back to review",
-		"incomplete": lambda what: f"Please complete: *{what}*",
+		"incomplete": lambda what: f"Before you submit, please complete: *{what}*",
 		"duplicate": lambda r: "*A similar report was sent recently*\n\nA report "
 		+ ("of the same suspected disease" if r.get("match") == "disease" else "with at least two of the same signs")
 		+ f" was sent from this sub-county on {r.get('report_date')} and is still open.\n\n"
@@ -604,7 +603,7 @@ T = {
 		"consentGuardian": "Parent agreed",
 		"consentRemove": "Remove them",
 		"consentRemoved": "The attachments were removed. Your report will be sent without them.",
-		"saveFailed": "Your report could not be saved. Please tap *Confirm & submit* to try again.",
+		"saveFailed": f"Your report could not be sent just now, but your answers are kept. Tap *Confirm & submit* to try again in a moment. If it keeps failing, call *{HOTLINE}*.",
 		"areaMissing": "*Your area is not set*\n\nYour account has no assigned region and sub-county, so reports cannot be "
 		"sent from it yet. Please ask your supervisor to set them, then try again.\n\n"
 		f"To report something urgent now, call *{HOTLINE}* _(free, 24/7)_.",
@@ -659,6 +658,7 @@ T = {
 		"menuStatus": "Hali ya taarifa",
 		"menuRecent": "Taarifa zangu",
 		"menuHelp": "Msaada",
+		"menuPrivacy": "Sera ya faragha",
 		"submitReport": "Tuma taarifa",
 		"backToMenu": "Menyu kuu",
 		"menuAsk": "Uliza swali",
@@ -689,7 +689,7 @@ T = {
 		"mineEmpty": "Bado hujatuma taarifa yoyote.",
 		"mineHint": "_Tuma namba ya kumbukumbu (k.m. RPT-012) kuona taarifa moja._",
 		"submitNew": "Tuma taarifa mpya",
-		"refNotFound": lambda ref: f"Hakuna taarifa *{ref}* kati ya taarifa zako.",
+		"refNotFound": lambda ref: f"Sikupata taarifa *{ref}* kati ya taarifa ulizotuma. Hakikisha namba ya kumbukumbu (k.m. RPT-012) kisha uitume tena, au andika *menyu*.",
 		"resume": "*Una taarifa ambayo hukumaliza.*\nUngependa kuendelea ulipoishia?",
 		"paused": lambda minutes: f"*Mazungumzo yamesitishwa*\n\nMazungumzo yako yamesitishwa baada ya dakika {minutes} bila shughuli. "
 		"Taarifa yako ambayo hukumaliza imehifadhiwa kama rasimu.\n\nUngependa kuendelea ulipoishia?",
@@ -737,7 +737,7 @@ T = {
 		+ ("wanyama" if who == "animals" else "watu au wanyama" if who == "both" else "watu")
 		+ " wangapi wana dalili hizi? Bonyeza *Mmoja tu*, au andika idadi, k.m. 10.",
 		"countOne": "Mmoja tu",
-		"countInvalid": "*Idadi si sahihi*\n\nTafadhali andika namba kamili kati ya 1 na 100000.\n\nMfano: `10`",
+		"countInvalid": "*Tafadhali andika namba*\n\nAndika idadi ya walioathirika kwa namba kamili, kati ya 1 na 100000.\n\nMfano: `10`",
 		"age": lambda n, t: f"{_step_sw(n, t, 'Umri')} _(si lazima)_\nWagonjwa wana umri gani?",
 		"exposure": lambda n, t: f"{_step_sw(n, t, 'Kugusana na wanyama')} _(si lazima)_\n"
 		"Je, mgonjwa aliumwa au kukwaruzwa na mnyama, au alishika mnyama mgonjwa au aliyekufa?",
@@ -770,7 +770,7 @@ T = {
 		"onsetYesterday": "Jana",
 		"onsetOther": "Tarehe maalum",
 		"onsetDate": "Andika tarehe dalili za kwanza zilipoonekana, kama *DD/MM/YYYY* (k.m. 28/09/2026).",
-		"onsetInvalid": "Tarehe hiyo si sahihi. Tumia *DD/MM/YYYY*, isiwe ya baadaye na iwe ndani ya miezi 12 iliyopita.",
+		"onsetInvalid": "Tarehe hiyo haionekani sahihi. Iandike kama *DD/MM/YYYY*, k.m. 28/09/2026. Isiwe ya baadaye wala zaidi ya miezi 12 iliyopita.",
 		"extra": lambda n, t, count: f"{_step_sw(n, t, 'Maelezo ya ziada')} _(si lazima)_\n"
 		"Ambatanisha picha, majibu ya maabara, hati au ujumbe wa sauti, au andika maelezo zaidi. Unaweza kutuma kadhaa."
 		+ (
@@ -793,6 +793,14 @@ T = {
 		"heard": lambda words: f'*Kutoka kwenye ujumbe wako wa sauti:*\n_"{words}"_\n\nTafadhali kagua majibu hapa chini, kwani maneno huenda yasiwe sahihi kabisa.',
 		"clinicalBoundary": "Siwezi kuthibitisha ugonjwa wa mtu, wala kushauri kuhusu dawa au vipimo vyake. Mhudumu wa afya anahitaji "
 		"kumchunguza mtu huyo, kwa hivyo tafadhali mpeleke kituo cha afya kilicho karibu.",
+		"privacyNotice": "*Faragha yako*\n\nKenya Red Cross hukusanya unachotuma hapa ili kugundua na kukabili milipuko ya magonjwa. "
+		"Nambari, jina na taarifa yako huhifadhiwa Kenya na huonekana kwa wafanyakazi wa KRCS walioidhinishwa pekee. WhatsApp (Meta) "
+		f"hubeba ujumbe huu na kuuchakata nje ya Kenya. Andika *FARAGHA* wakati wowote kujua haki zako, au piga *{HOTLINE}*.\n\n"
+		"Je, unakubali?",
+		"privacyAgree": "Nakubali",
+		"privacyDecline": "Sikubali",
+		"privacyDeclined": f"Hatujapokea taarifa. Bado unaweza kuripoti kwa kupiga *{HOTLINE}* _(bure)_ au kumwambia Mhudumu wako "
+		"wa Afya ya Jamii. Ikiwa maisha ya mtu yako hatarini, piga *999* au *112*.",
 		"privacyFull": "*Faragha yako*\n\n*Nani:* Shirika la Msalaba Mwekundu la Kenya linawajibika kwa taarifa zako. "
 		f"Simu {CONTACT['phone']}, {CONTACT['emails'][0]}, {CONTACT['office']}.\n\n"
 		"*Kwa nini:* kugundua na kukabili milipuko ya magonjwa.\n\n"
@@ -826,7 +834,7 @@ T = {
 		"cancel": "Futa taarifa",
 		"editPrompt": "*Ungependa kubadilisha sehemu gani?*",
 		"editBack": "Rudi kukagua",
-		"incomplete": lambda what: f"Tafadhali kamilisha: *{what}*",
+		"incomplete": lambda what: f"Kabla ya kutuma, tafadhali kamilisha: *{what}*",
 		"duplicate": lambda r: "*Taarifa inayofanana ilitumwa hivi karibuni*\n\nTaarifa "
 		+ ("ya ugonjwa uleule unaoshukiwa" if r.get("match") == "disease" else "yenye angalau dalili mbili zilezile")
 		+ f" ilitumwa kutoka kaunti ndogo hii tarehe {r.get('report_date')} na bado iko wazi.\n\n"
@@ -839,7 +847,7 @@ T = {
 		"consentGuardian": "Mzazi alikubali",
 		"consentRemove": "Ziondoe",
 		"consentRemoved": "Viambatisho vimeondolewa. Taarifa yako itatumwa bila hivyo.",
-		"saveFailed": "Taarifa yako haikuweza kuhifadhiwa. Tafadhali bonyeza *Thibitisha na tuma* kujaribu tena.",
+		"saveFailed": f"Taarifa yako haikuweza kutumwa kwa sasa, lakini majibu yako yamehifadhiwa. Bonyeza *Thibitisha na tuma* kujaribu tena baada ya muda mfupi. Tatizo likiendelea, piga *{HOTLINE}*.",
 		"areaMissing": "*Eneo lako halijawekwa*\n\nAkaunti yako haina eneo na kaunti ndogo ulizopangiwa, kwa hiyo bado "
 		"huwezi kutuma taarifa. Tafadhali mwombe msimamizi wako aziweke, kisha ujaribu tena.\n\n"
 		f"Kuripoti jambo la dharura sasa, piga *{HOTLINE}* _(bure, saa 24)_.",
