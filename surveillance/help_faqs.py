@@ -225,7 +225,7 @@ def save_resource(resource):
 		frappe.throw(_("Write a title."))
 	if not url and not file:
 		frappe.throw(_("Add a link or upload a file."))
-	if url and not url.startswith(("https://", "http://")):
+	if url and not url.startswith("https://"):   # https only, as the message says (Sonar S5332)
 		frappe.throw(_("The link must start with https://"))
 	everyone = bool(data.get("everyone"))
 	workspaces = [w for w in data.get("workspaces") or [] if w in WORKSPACE_FIELDS]

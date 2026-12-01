@@ -260,7 +260,7 @@ export default function Reports() {
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div className="px-5 py-4 font-semibold text-gray-900 text-sm">{isChp ? 'My Signals' : 'Signals List'}</div>
         <div className="lg:hidden divide-y divide-gray-100 border-t border-gray-100">
-          {reports.map((r, i) => (
+          {visibleReports.map((r, i) => (
             <button key={r.name} onClick={() => openView(r)} className="w-full text-left px-4 py-3 hover:bg-gray-50">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-gray-900 inline-flex items-center gap-1.5">
@@ -279,7 +279,7 @@ export default function Reports() {
               </div>
             </button>
           ))}
-          {!reports.length && <p className="px-5 py-10 text-center text-sm text-gray-400">No signals found</p>}
+          {!visibleReports.length && <p className="px-5 py-10 text-center text-sm text-gray-400">No signals found</p>}
         </div>
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-sm border-collapse [&_th]:border [&_td]:border [&_th]:border-gray-200 [&_td]:border-gray-200">
@@ -299,7 +299,7 @@ export default function Reports() {
               </tr>
             </thead>
             <tbody>
-              {reports.map((r, i) => (
+              {visibleReports.map((r, i) => (
                 <tr key={r.name} className="hover:bg-red-50/40">
                   <td className="px-5 py-3 text-gray-400 tabular-nums">{page * pageSize + i + 1}</td>
                   <td className="px-5 py-3 font-medium text-gray-900">
@@ -342,7 +342,7 @@ export default function Reports() {
                   </td>
                 </tr>
               ))}
-              {!reports.length && (
+              {!visibleReports.length && (
                 <tr>
                   <td colSpan={11} className="px-5 py-10 text-center text-gray-400">No signals found</td>
                 </tr>

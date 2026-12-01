@@ -247,7 +247,7 @@ export default function RecordHealthSignal() {
   const regionLabel = useMemo(() => (regions.find((r) => r.name === form.region) || {}).region_name || '', [regions, form.region])
   const symptomLabels = useMemo(() => form.symptoms.map((id) => (symptoms.find((s) => s.name === id) || {}).symptom_name).filter(Boolean), [form.symptoms, symptoms])
 
-  function useMyLocation(auto = false) {
+  function captureMyLocation(auto = false) {
     if (!auto) touch('gps')
     if (!navigator.geolocation) {
       setGeoError('This device has no GPS. Enter the coordinates manually.')
@@ -467,7 +467,7 @@ export default function RecordHealthSignal() {
 
   // GPS is captured automatically when the form opens; the button is only for capturing again
   useEffect(() => {
-    if (navigator.geolocation) useMyLocation(true)
+    if (navigator.geolocation) captureMyLocation(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -693,7 +693,7 @@ export default function RecordHealthSignal() {
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => useMyLocation()}
+                    onClick={() => captureMyLocation()}
                     disabled={geoLoading}
                     className="inline-flex items-center gap-1.5 border border-gray-200 rounded-lg px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-60"
                   >

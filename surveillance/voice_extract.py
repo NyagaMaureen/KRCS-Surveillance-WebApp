@@ -97,9 +97,9 @@ def _age_en(t):
 
 
 def _age_sw(t):
-	for m in re.finditer(r"(?:umri\s*wa\s*|umru\s*wa\s*)?(mi[yie]*a?ka|mieka|miezi|wiki)\s+((?:\w+\s*){1,3})", t):
+	for m in re.finditer(r"(?:umri\s*wa\s*|umru\s*wa\s*)?(mi[yie]*a?ka|miezi|wiki)\s+((?:\w+\s*){1,3})", t):
 		before = t[max(0, m.start() - 30):m.start()]
-		if "umri" not in m.group(0) and "umru" not in m.group(0) and not re.search(r"mtoto|mdoto|kijana|kijano|kichana|kidzana|mzee|mama|baba|dada|\bwa\s*$", before):
+		if "umri" not in m.group(0) and "umru" not in m.group(0) and not re.search(r"(?:mtoto|mdoto|kijana|kijano|kichana|kidzana|mzee|mama|baba|dada)|(?:\bwa\s*$)", before):
 			continue   # "kwa miezi miwili" (how long), not an age
 		n = _num(m.group(2).split(), SW_NUM)
 		if n is None:

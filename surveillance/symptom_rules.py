@@ -3,6 +3,7 @@
 The same code runs at training time (EMR notes) and at serving time (the report), so the model always sees
 the same kind of input. Rules, not AI: every match can be explained. Negations ("no fever") are removed first.
 """
+import math
 import re
 from difflib import get_close_matches
 from functools import lru_cache
@@ -117,7 +118,7 @@ def age_band(age_years):
 		a = float(age_years)
 	except (TypeError, ValueError):
 		return None
-	if a != a or a < 0 or a > 110:
+	if math.isnan(a) or a < 0 or a > 110:
 		return None
 	return 0 if a < 1 else 1 if a < 5 else 2 if a < 15 else 3
 

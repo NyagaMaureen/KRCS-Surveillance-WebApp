@@ -6,7 +6,7 @@ import AppShell from '../components/layout/AppShell'
 import { PageSizeSelect } from '../components/common/Pager'
 import RolesPermissions from '../components/settings/RolesPermissions'
 import HealthUnits from '../components/settings/HealthUnits'
-import { getUsers, createUser, updateUser, deactivateUser, getRoles, getRegions, createRole, getReferenceLabels, getUserRoles, getSubCounties, getReferralFacilities, getHealthUnits, getUserHealthUnits, getUsersOtherSubCounties, saveHealthUnit, sendPasswordReset } from '../api/frappe'
+import { getUsers, createUser, updateUser, deactivateUser, getRoles, createRole, getReferenceLabels, getUserRoles, getSubCounties, getReferralFacilities, getHealthUnits, getUserHealthUnits, getUsersOtherSubCounties, saveHealthUnit, sendPasswordReset } from '../api/frappe'
 import { useCapabilities } from '../context/CapabilitiesContext'
 
 const tabs = [
@@ -178,7 +178,9 @@ export default function UserManagement() {
 
   function generatePassword() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-    const password = Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
+    // secure random (Sonar S2245, KRCS 1 Dec 2026); 224 = 4 x 56, the largest multiple of 56 under 256, so every character is equally likely
+    const pick = () => { const b = new Uint8Array(1); do { crypto.getRandomValues(b) } while (b[0] >= 224); return chars[b[0] % chars.length] }
+    const password = Array.from({ length: 12 }, pick).join('')
     updateForm({ password })
   }
 

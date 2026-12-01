@@ -141,7 +141,7 @@ DEFAULT_FACILITIES = [
 MOH505_COLUMN = re.compile(r"^(?:MOH[ _]505[^_]*_)?(?:IDSR )?(?P<name>.+?)\s*(?P<age>[<>]5 yrs)?,\s*(?P<kind>Cases|Deaths)$", re.I)
 MOH505_WEEK = re.compile(r"Week \d+ (\d{4}-\d{2}-\d{2})")
 # Lab test rows and the separate malaria-death rows are not case counts for the engine
-MOH505_SKIP = re.compile(r"^deaths due to|other cases|tested|positive", re.I)
+MOH505_SKIP = re.compile(r"(?:^deaths due to)|other cases|tested|positive", re.I)
 COUNT_DEATHS_AS_CASES = {"maternal-death", "neonatal-death"}  # the event itself is the death
 
 

@@ -8,8 +8,8 @@ function getCookie(name) {
 
 
 export const csrfToken = () => window.FRAPPE_CSRF_TOKEN || ''
-export const currentUserFullName = () => (getCookie('full_name') || 'User').replace(/^"|"$/g, '')
-export const currentUserId = () => (getCookie('user_id') || '').replace(/^"|"$/g, '')
+export const currentUserFullName = () => (getCookie('full_name') || 'User').replace(/(?:^")|(?:"$)/g, '')
+export const currentUserId = () => (getCookie('user_id') || '').replace(/(?:^")|(?:"$)/g, '')
 
 /** Server messages can carry HTML (e.g. Frappe's password feedback): show them as plain text. */
 const plainText = (v) => String(v || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()

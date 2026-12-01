@@ -41,7 +41,7 @@ function setHeaderUser() {
   if (!nameEl) return;
 
   let fullName = getCookie('full_name') || 'User';
-  fullName = fullName.replace(/^"|"$/g, ''); // Frappe sometimes wraps the cookie value in quotes
+  fullName = fullName.replace(/(?:^")|(?:"$)/g, ''); // Frappe sometimes wraps the cookie value in quotes
 
   nameEl.textContent = fullName;
 
