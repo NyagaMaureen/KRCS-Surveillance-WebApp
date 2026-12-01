@@ -372,7 +372,7 @@
  "module": "Surveillance",
  "name": "Case Report",
  "naming_rule": "Expression",
- "owner": "mukamiganya@gmail.com",
+ "owner": "Administrator",
  "permissions": [
   {
    "create": 1,

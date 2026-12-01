@@ -27,7 +27,7 @@
  "module": "Surveillance",
  "name": "Surveillance Role",
  "naming_rule": "By fieldname",
- "owner": "mukamiganya@gmail.com",
+ "owner": "Administrator",
  "permissions": [
   {
    "create": 1,

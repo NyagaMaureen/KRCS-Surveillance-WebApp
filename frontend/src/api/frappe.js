@@ -610,74 +610,7 @@ export async function exportSignals(fields, filters, filterLabels) {
 }
 
 
-/*
-|--------------------------------------------------------------------------
-| AI Data Assistant
-|--------------------------------------------------------------------------
-|
-| Real data through the chatbot gateway: { answer, options, outcome, escalated, logId }.
-*/
-const AI_MOCK_RESPONSES = [
-  {
-    match: /cholera/i,
-    answer: 'Here is the latest cholera case breakdown by region based on current surveillance data.',
-    table: {
-      columns: ['Region', 'Confirmed Cases', 'Suspected Cases', 'Trend'],
-      rows: [
-        ['Garissa', 42, 15, 'Rising'],
-        ['Dadaab', 31, 9, 'Rising'],
-        ['Wajir', 12, 6, 'Stable'],
-        ['Mombasa', 5, 2, 'Falling'],
-      ],
-    },
-  },
-  {
-    match: /alert/i,
-    answer: 'Found 4 active alerts matching your query, sorted by severity.',
-    table: {
-      columns: ['Alert ID', 'Signal', 'Location', 'Severity', 'Status'],
-      rows: [
-        ['ALT-021', 'Cholera Cluster', 'Dadaab', 'Critical', 'Open'],
-        ['ALT-018', 'Measles Spike', 'Garissa', 'High', 'Investigating'],
-        ['ALT-014', 'AWD Increase', 'Wajir', 'Medium', 'Open'],
-        ['ALT-009', 'Malnutrition Rise', 'Turkana', 'Medium', 'Closed'],
-      ],
-    },
-  },
-  {
-    match: /case|report/i,
-    answer: 'Here is a summary of recent case reports across all channels.',
-    table: {
-      columns: ['Status', 'Count'],
-      rows: [
-        ['Submitted', 28],
-        ['Reviewed', 54],
-        ['Linked', 12],
-        ['Investigating', 7],
-      ],
-    },
-  },
-]
-
-function buildMockAiAnswer(question) {
-  const hit = AI_MOCK_RESPONSES.find((r) => r.match.test(question))
-  if (hit) return { answer: hit.answer, table: hit.table }
-  const fallback = 'I looked into "' + question + '" but no matching data source is wired up yet. Try asking about cholera cases, alerts, or reports.'
-  return { answer: fallback }
-}
-
-// "Data" mode stays a placeholder until the Response Support Chatbot gateway (surveillance.chatbot.api) is merged.
-export async function queryAiAssistant(question) {
-  await new Promise((resolve) => setTimeout(resolve, 600 + Math.random() * 500))
-  return buildMockAiAnswer(question)
-}
-
 // ---------- Analytics ----------
-// In src/api/frappe.js: DELETE the nine mock analytics functions (getAnalyticsSummary, getDiseaseTrends,
-// getFacilityResponseTime, getAiPredictiveForecast, getMonthOverMonthComparison, getResponseTimeImprovement,
-// getAgeGenderDistribution, getAlertReportingPattern, getResponseEffectivenessScore) and their MOCK_ data,
-// then paste this in their place.
-
 export async function getAnalytics({ weeks = 13, source = 'all', disease = '' } = {}) {
   const qs = new URLSearchParams({ weeks, source })
   if (disease) qs.set('disease', disease)
@@ -691,37 +624,6 @@ export async function getDashboard(trendSource = 'community', weeks = 12, subCou
     + '&weeks=' + encodeURIComponent(weeks) + (subCounty ? '&sub_county=' + encodeURIComponent(subCounty) : '')
     + (disease ? '&disease=' + encodeURIComponent(disease) : ''))
 }
-
-/*
-|--------------------------------------------------------------------------
-| Surveillance Officer Dashboard
-|--------------------------------------------------------------------------
-|
-| Backed by mock data for now. Each function resolves the exact shape the
-| SurveillanceDashboard page expects, so swapping in real data later just
-| means replacing the function body with a fetch/getList call that
-| resolves to the same shape - no changes needed in the page.
-*/
-
-const MOCK_SURVEILLANCE_OFFICER_STATS = [
-  { key: 'new_signals', label: 'New signals', value: '18', icon: 'FileText', changePct: 12.5, trend: 'down', sentiment: 'positive' },
-  { key: 'priority_alerts', label: 'Priority alerts', value: '3', icon: 'CheckCircle', changePct: 8.3, trend: 'down', sentiment: 'negative' },
-  { key: 'awaiting_verification', label: 'Awaiting verification', value: '2', icon: 'ArrowLeftRight', changePct: 15.2, trend: 'down', sentiment: 'positive' },
-  { key: 'active_investigations', label: 'Active investigations', value: '3', icon: 'CheckCheck', changePct: 6.8, trend: 'down', sentiment: 'negative' },
-]
-
-const MOCK_SIGNAL_TREND = {
-  labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6'],
-  data: [4, 5, 3, 7, 12, 18],
-}
-
-const MOCK_PRIORITY_ALERT_QUEUE = [
-  { id: 'PAQ-001', title: 'Suspected acute watery diarrhea cluster', location: 'Dagahaley, Dadaab - Block B4', status: 'pending', affected: 14, risk: 87 },
-  { id: 'PAQ-002', title: 'Acute Watery Diarrhea Cluster', location: 'Dagahaley, Dadaab', status: 'critical', affected: 12, risk: 94 },
-  { id: 'PAQ-003', title: 'Measles Suspected Cases', location: 'Kalobeyei Zone 1', status: 'pending', affected: 5, risk: 90 },
-]
-
-// ---------- Surveillance Officer workspace ----------
 
 const OFFICER = '/api/method/surveillance.officer.'
 
@@ -766,17 +668,6 @@ export async function createResponseAction(a) {
   })
 }
 
-export async function getSurveillanceOfficerStats() {
-  return MOCK_SURVEILLANCE_OFFICER_STATS
-}
-
-export async function getSignalTrend() {
-  return MOCK_SIGNAL_TREND
-}
-
-export async function getPriorityAlertQueue() {
-  return MOCK_PRIORITY_ALERT_QUEUE
-}
 // Epi Trends page: weekly cases per disease by source, usual level and flagged rises (surveillance/epi_trends.py)
 export async function getEpiTrends({ period = '12w', subCounty = '', disease = '', start = '', end = '' } = {}) {
   const q = new URLSearchParams({ period })

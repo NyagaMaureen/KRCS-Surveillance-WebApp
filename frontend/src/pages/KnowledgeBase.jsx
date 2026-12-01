@@ -25,7 +25,7 @@ import {
 import AppShell from '../components/layout/AppShell'
 import Pager from '../components/common/Pager'
 import usePaged from '../components/common/usePaged'
-import { KB_CATEGORIES, KB_WORKSPACE_LIMIT_BYTES } from '../data/mockKnowledgeBase'
+import { KB_CATEGORIES, KB_WORKSPACE_LIMIT_BYTES } from '../data/kbOptions'
 import {
   uploadFile, getKbDocuments, createKbDocument, reindexKbDocument, deleteKbDocument, updateKbDocument,
   setKbApproval, getRoles, getDiseaseOptions, getRegions, searchKnowledgeBase, getKbHealth, runKbReconcile, getSubCounties,

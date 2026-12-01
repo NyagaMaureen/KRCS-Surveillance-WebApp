@@ -3,7 +3,6 @@ import { MENUS, flatItems } from '../data/sidebarMenu'
 import Login from '../pages/Login'
 import ResetPassword from '../pages/ResetPassword'
 import KbDocumentView from '../pages/KbDocumentView'
-import Analytics from '../pages/Analytics'
 import DataExplorer from '../pages/DataExplorer'
 import AiPerformance from '../pages/AiPerformance'
 import HelpCenterContent from '../pages/HelpCenterContent'
@@ -19,23 +18,17 @@ import AuditLog from '../pages/AuditLog'
 import AiDataAssistant from '../pages/AiDataAssistant'
 import KnowledgeBase from '../pages/KnowledgeBase'
 import ChatbotQueryLog from '../pages/ChatbotQueryLog'
-import SurveillanceDashboard from '../pages/SurveillanceDashboard'
-import Investigations from '../pages/Investigations'
-import Response from '../pages/Response'
 import ResponseProtocols from '../pages/ResponseProtocols'
-import EventLifecycle from '../pages/EventLifecycle'
 import EpiTrends from '../pages/EpiTrends'
 import AlertDetail from '../pages/AlertDetail'
 import AlertsSignalsQueue from '../pages/AlertsSignalsQueue'
 import EventDetail from '../pages/EventDetail'
-import SurveillanceMap from '../pages/SurveillanceMap'
 import FacilityData from '../pages/FacilityData'
 import ContextData from '../pages/ContextData'
 import MyTasks from '../pages/MyTasks'
 import FollowUps from '../pages/FollowUps'
 import Referrals from '../pages/Referrals'
 import Feedback from '../pages/Feedback'
-import FeedbackInbox from '../pages/FeedbackInbox'
 import ChpDashboard from '../pages/ChpDashboard'
 import ChpSettings from '../pages/ChpSettings'
 import DataAiDashboard from '../pages/DataAiDashboard'
@@ -63,17 +56,11 @@ const rawRoutes = [
   { path: '/reset-password', name: 'reset-password', element: ResetPassword },   // public: the link in the reset email
   { path: '/kb-document/:id', name: 'kb-document', element: KbDocumentView },   // Knowledge Base View (Word), own tab
   { path: '/dashboard', name: 'dashboard', element: byWorkspace({ full: FullDashboard, chp: ChpDashboard, officer: HqDashboard, fhw: HqDashboard, cha: HqDashboard, dataai: DataAiDashboard }) },
-  { path: '/surveillance-dashboard', name: 'surveillance-dashboard', element: SurveillanceDashboard },
-  { path: '/investigations', name: 'investigations', element: Investigations },
-  { path: '/response', name: 'response', element: Response },
   { path: '/response-protocols', name: 'response-protocols', element: ResponseProtocols },
-  { path: '/event-lifecycle', name: 'event-lifecycle', element: EventLifecycle },
   { path: '/epi-trends', name: 'epi-trends', element: EpiTrends },
   { path: '/epi-trends/:id', name: 'alert-detail', element: AlertDetail },
   { path: '/alerts-signals', name: 'alerts-signals', element: AlertsSignalsQueue },
   { path: '/alerts-signals/:id', name: 'alerts-signals-detail', element: EventDetail },
-  { path: '/surveillance-map', name: 'surveillance-map', element: SurveillanceMap },
-  { path: '/analytics', name: 'analytics', element: Analytics },
   { path: '/data-explorer', name: 'data-explorer', element: DataExplorer },
   { path: '/ai-performance', name: 'ai-performance', element: AiPerformance },
   { path: '/help-center-content', name: 'help-center-content', element: HelpCenterContent },
@@ -106,7 +93,6 @@ const rawRoutes = [
   { path: '/referrals-overview', name: 'referrals-overview', element: ReferralsOverview },
   { path: '/my-chps', name: 'my-chps', element: MyChps },
   { path: '/feedback', name: 'feedback', element: Feedback },
-  { path: '/feedback-inbox', name: 'feedback-inbox', element: FeedbackInbox },
 ]
 
 // A page is open to anyone holding the capability it needs in ANY menu (e.g. Reports: view_reports or view_own_reports).
@@ -119,8 +105,7 @@ Object.values(MENUS).flatMap((menu) => flatItems(menu)).forEach((item) => {
 })
 CAPABILITY_BY_PAGE['report-detail'] = CAPABILITY_BY_PAGE.reports
 // pages no longer in the main menu (now dashboard tabs, or removed for now) keep needing their permission
-const OFF_MENU = { analytics: 'view_analytics', 'surveillance-map': 'view_surveillance_map',
-  'epi-trends': 'view_alerts', response: 'view_review_queue', 'event-lifecycle': 'view_review_queue' }
+const OFF_MENU = { 'epi-trends': 'view_alerts' }   // old Analytics, Surveillance Map, Response and Event Lifecycle routes removed (KRCS 1 Dec 2026)
 Object.entries(OFF_MENU).forEach(([page, cap]) => {
   if (!OPEN_PAGES.has(page) && !CAPABILITY_BY_PAGE[page]) CAPABILITY_BY_PAGE[page] = new Set([cap])
 })
