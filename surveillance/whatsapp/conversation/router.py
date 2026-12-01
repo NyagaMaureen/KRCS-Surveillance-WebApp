@@ -29,6 +29,7 @@ NOT_ROUTED = {
 	"ask",
 	"welcome",
 	"not_staff",
+	"privacy_lang",
 	"privacy_notice",
 	"privacy",
 	"r_add_or_new",

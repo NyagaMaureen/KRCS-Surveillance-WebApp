@@ -15,13 +15,14 @@ from surveillance.whatsapp.conversation.core import (
 	_call,
 	go,
 	home,
+	normalize,
 	quiet,
 	resolve_choice,
 	t,
 	urgent,
 )
 from surveillance.whatsapp.conversation.steps import choose
-from surveillance.whatsapp.messages import text
+from surveillance.whatsapp.messages import image, text
 
 
 def needs_notice(s):
@@ -41,24 +42,55 @@ def _record(s, ctx, event):
 		)
 
 
-class PrivacyNotice(State):
+class PrivacyLang(State):
+	"""The language comes first, so the notice and everything after it are in that one language."""
+
 	def options(self, s, ctx):
 		return [
-			{"id": "agree", "title": "Agree / Nakubali", "aliases": ["agree", "yes", "ndiyo", "nakubali", "kubali"]},
-			{"id": "decline", "title": "Decline / Sikubali", "aliases": ["decline", "no", "hapana", "sikubali", "kataa"]},
+			{"id": "sw", "title": "Kiswahili", "aliases": ["swahili", "kiswahili"]},
+			{"id": "en", "title": "English", "aliases": ["english", "kiingereza"]},
 		]
 
 	def prompt(self, s, ctx):
-		return [choose(s, C.PRIVACY_NOTICE, self.options(s, ctx))]
+		# The KRCS logo, once per session, as on the welcome screen.
+		logo = []
+		if ctx.settings.welcome_image_url and not s.logo_sent:
+			logo = [image(ctx.settings.welcome_image_url)]
+			s.logo_sent = True
+		return [*logo, choose(s, C.CHOOSE_LANGUAGE, self.options(s, ctx))]
+
+
+class PrivacyNotice(State):
+	def options(self, s, ctx):
+		return [
+			{"id": "agree", "title": t(s)["privacyAgree"], "aliases": ["agree", "yes", "ndiyo", "nakubali", "kubali"]},
+			{"id": "decline", "title": t(s)["privacyDecline"], "aliases": ["decline", "no", "hapana", "sikubali", "kataa"]},
+		]
+
+	def prompt(self, s, ctx):
+		return [choose(s, t(s)["privacyNotice"], self.options(s, ctx))]
 
 
 def notice_gate(s, inp, ctx, last_active, answer):
-	"""Before agreeing, every message comes here. `answer(s, inp, ctx)` handles the waiting message afterwards."""
-	st = STATES["privacy_notice"]
-	if s.state != "privacy_notice":
+	"""Before agreeing, every message comes here: the language first if there is none yet, then the notice in it.
+	`answer(s, inp, ctx)` handles the waiting message afterwards."""
+	sos = [text(t(s)["emergency"])] if urgent(inp) else []
+	if s.state not in ("privacy_lang", "privacy_notice"):
 		s.held = AttrDict(inp=inp, state=s.state, last_active=last_active)
+		s.state = "privacy_notice" if s.lang else "privacy_lang"
+		return [*sos, *STATES[s.state].prompt(s, ctx)]
+	kw = normalize(inp.get("text")) if inp["type"] == "text" else None
+	if s.state == "privacy_notice" and kw in C.KEYWORDS["language"]:
+		s.state = "privacy_lang"
+		return STATES["privacy_lang"].prompt(s, ctx)
+	if s.state == "privacy_lang":
+		choice = resolve_choice(STATES["privacy_lang"].options(s, ctx), inp, s.shown)
+		if choice not in ("sw", "en"):
+			return [*sos, *STATES["privacy_lang"].prompt(s, ctx)]
+		s.lang = choice
 		s.state = "privacy_notice"
-		return [*([text(t(s)["emergency"])] if urgent(inp) else []), *st.prompt(s, ctx)]
+		return STATES["privacy_notice"].prompt(s, ctx)
+	st = STATES["privacy_notice"]
 	choice = resolve_choice(st.options(s, ctx), inp, s.shown)
 	if choice == "agree":
 		_record(s, ctx, "Accepted")
@@ -70,8 +102,8 @@ def notice_gate(s, inp, ctx, last_active, answer):
 		_record(s, ctx, "Declined")
 		s.held = s.draft = None
 		s.state = "welcome"
-		return [text(C.PRIVACY_DECLINED)]
-	return [*([text(t(s)["emergency"])] if urgent(inp) else []), *st.prompt(s, ctx)]
+		return [text(t(s)["privacyDeclined"])]
+	return [*sos, *st.prompt(s, ctx)]
 
 
 class Privacy(State):

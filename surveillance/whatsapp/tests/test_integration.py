@@ -581,7 +581,10 @@ class TestWhatsAppIntegration(FrappeTestCase):
 		sessions.clear(PHONE)
 		frappe.db.delete("WhatsApp Consent Log", {"phone": PHONE})
 		self.receive({"type": "text", "text": "5 children have diarrhoea"})
+		self.assertIn("choose your preferred language", self.wa.sent[-1][1]["body"])
+		self.receive({"type": "reply", "id": "en"})
 		self.assertIn("Kenya Red Cross collects", self.wa.sent[-1][1]["body"])
+		self.assertNotIn("Kenya Red Cross hukusanya", self.wa.sent[-1][1]["body"])
 		self.assertEqual(frappe.db.count("WhatsApp Consent Log", {"phone": PHONE}), 0)
 		self.assertEqual(frappe.db.count("Case Report", {"phone_number": f"+{PHONE}", "status": "Draft"}), 0)
 

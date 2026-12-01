@@ -83,7 +83,7 @@ from surveillance.whatsapp.conversation.fields import (
 	SelectStep,
 )
 from surveillance.whatsapp.conversation.portal import Help, Lang, Menu, NotStaff, Reports, Resume, Welcome
-from surveillance.whatsapp.conversation.privacy import Privacy, PrivacyNotice, needs_notice, notice_gate
+from surveillance.whatsapp.conversation.privacy import Privacy, PrivacyLang, PrivacyNotice, needs_notice, notice_gate
 from surveillance.whatsapp.conversation.report import (
 	RConsent,
 	RDescribe,
@@ -199,6 +199,7 @@ def dispatch(s, inp, ctx):
 
 STATES.update(
 	{
+		"privacy_lang": PrivacyLang(),
 		"privacy_notice": PrivacyNotice(),
 		"privacy": Privacy(),
 		"welcome": Welcome(),

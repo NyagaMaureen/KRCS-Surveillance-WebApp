@@ -39,6 +39,7 @@ class Welcome(State):
 			},
 			*_ask_options(s, ctx),
 			{"id": "help", "title": t(s)["roleHelp"], "aliases": ["hotlines", "emergency", "dharura"]},
+			{"id": "privacy", "title": t(s)["menuPrivacy"], "aliases": ["privacy policy", "sera ya faragha"]},
 		]
 
 	def prompt(self, s, ctx):
@@ -55,13 +56,16 @@ class Welcome(State):
 		if choice == "community":
 			s.mode = "community"
 			s.staff = None
-			return go("lang")
+			# The language was chosen before the privacy notice; type *language* to change it.
+			return start_report(s, ctx) if s.lang else go("lang")
 		if choice == "staff":
 			return verify_staff(s, ctx)
 		if choice == "ask":
 			return go("ask")
 		if choice == "help":
 			return go("help")
+		if choice == "privacy":
+			return go("privacy")
 		ref = ref_from(inp)
 		if ref:
 			return stay(text(one_report(s, ctx, ref)))
@@ -89,7 +93,7 @@ class NotStaff(State):
 	def on(self, s, inp, choice, ctx):
 		if choice == "community":
 			s.mode = "community"
-			return go("lang")
+			return start_report(s, ctx) if s.lang else go("lang")
 		if choice == "help":
 			return go("help")
 		if choice == "back":
@@ -137,6 +141,7 @@ class Menu(State):
 			{"id": "recent", "title": t(s)["menuRecent"], "aliases": ["recent", "history", "my reports"]},
 			*_ask_options(s, ctx),
 			{"id": "help", "title": t(s)["menuHelp"], "aliases": ["support"]},
+			{"id": "privacy", "title": t(s)["menuPrivacy"], "aliases": ["privacy policy", "sera ya faragha"]},
 		]
 
 	def prompt(self, s, ctx):
@@ -167,6 +172,8 @@ class Menu(State):
 			return go("ask")
 		if choice == "help":
 			return go("help")
+		if choice == "privacy":
+			return go("privacy")
 		ref = ref_from(inp)
 		if ref:
 			return stay(text(one_report(s, ctx, ref)))
