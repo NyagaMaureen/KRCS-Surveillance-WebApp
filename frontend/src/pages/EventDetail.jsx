@@ -25,6 +25,7 @@ import {
 import { useCapabilities } from '../context/CapabilitiesContext'
 import ConsentQuestion, { consentOk, consentFields } from '../components/report/ConsentQuestion'
 import { FOCUS, parseDate, fmtDateTime, relTime } from '../data/eventHelpers'
+import { removeEndBracket, afterSaidNo } from '../utils/text'
 
 // Animal events (unusual death/illness of animals) are counted in cases, not people.
 const isAnimal = (disease) => String(disease || '').includes('animal')
@@ -544,10 +545,10 @@ const DOT = ['bg-emerald-500', 'bg-amber-400', 'bg-amber-400', 'bg-gray-300']
 
 // Why / why not in plain words, from the signs only: no reporter names (KRCS 19 and 20 Nov 2026)
 const _cap = (x) => { const t = String(x).trim(); return t ? t[0].toUpperCase() + t.slice(1) : t }
-const _clean = (x) => String(x).replace(/\s*\([^)]*\)\s*$/, '').trim()
+const _clean = (x) => removeEndBracket(String(x)).trim()
 function _against(x) {   // short: "No fever" (KRCS 27 Nov 2026)
-  const m = String(x).match(/said no to\s+(.+)$/i)
-  return m ? `No ${_clean(m[1]).toLowerCase()}` : _cap(_clean(x))
+  const m = afterSaidNo(String(x))
+  return m !== undefined ? `No ${_clean(m).toLowerCase()}` : _cap(_clean(x))
 }
 
 // "15 signs": the names show on hover, or on tap / keyboard focus (KRCS 27 Nov 2026: the signs someone does not

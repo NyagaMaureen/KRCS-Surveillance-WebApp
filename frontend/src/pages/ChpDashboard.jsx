@@ -8,6 +8,7 @@ import {
   FOCUS, CARD, BTN_PRIMARY, BTN_SMALL, PageTitle, StatCard, Section, IconBubble, Badge, EmptyNote,
   PRIORITY, REFERRAL_TONE, REPORT_TONE, shortWhen,
 } from '../components/chp/ui'
+import { cutComparedWith } from '../utils/text'
 
 // What each report status means for the CHP who sent it
 const REPORT_STATUS = {
@@ -50,7 +51,7 @@ export default function ChpDashboard() {
           <StatCard key={s.key} label={s.label || ' '} value={data ? s.value : null} unit={s.unit} icon={STAT_ICONS[s.key]} hint={s.hint} />
         ))}
       </div>
-      <p className="text-xs text-gray-400 mb-5">{(data?.period || 'This month').replace(/,?\s*compared with.*$/i, '')}</p>
+      <p className="text-xs text-gray-400 mb-5">{cutComparedWith(data?.period || 'This month')}</p>
 
       <section className={`${CARD} p-5 mb-5`}>
         <h2 className="text-sm font-semibold text-gray-900 mb-3">Quick actions</h2>

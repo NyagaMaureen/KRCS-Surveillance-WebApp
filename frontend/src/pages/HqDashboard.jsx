@@ -18,6 +18,7 @@ import SurveillanceMap from './SurveillanceMap'
 import { useCapabilities } from '../context/CapabilitiesContext'
 import { AiScorecard, TargetLine } from '../components/ai/AiScorecard'
 import { getHqGlance, getHqSurveillance, getHqPerformance, getHqStatus, getHqFilterOptions, currentUserFullName } from '../api/frappe'
+import { removeBrackets } from '../utils/text'
 
 // System Administrator dashboard (KRCS Dashboard re-organization, 13 Nov 2026): five tabs, each with cards and charts.
 // Layout from the design Elizabeth shared; colours are the app's (red cards, red and navy charts).
@@ -393,7 +394,7 @@ function Empty({ children = 'No data for these filters.' }) {
 function wrap(label, max = 26) {
   // the axis shows the short name (no brackets): "Suspected Viral Haemorrhagic Fever (Ebola/...)" -> "Suspected Viral
   // Haemorrhagic Fever"; the tooltip shows the full name
-  const words = String(label).replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().split(' ')
+  const words = removeBrackets(String(label)).replace(/\s+/g, ' ').trim().split(' ')
   const lines = ['']
   words.forEach((w) => {
     const cur = lines[lines.length - 1]

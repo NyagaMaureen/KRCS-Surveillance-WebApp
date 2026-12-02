@@ -1,3 +1,5 @@
+import { endNote, endDefinition } from '../../utils/text'
+
 // The server writes one sentence per classification, for example:
 //   Suspected X. Matched: Fever (hot body) + Unexplained Bleeding. MOH IDSR definition: "Any person with..."
 // Screens show the pieces once each instead of repeating the whole sentence.
@@ -8,10 +10,10 @@ export function parseReason(text) {
   if (at < 0) return out
   out.head = t.slice(0, at)
   let rest = t.slice(at + '. Matched:'.length).trim()
-  const note = rest.match(/\s*\(([^()]*outbreak definition[^()]*)\)\s*\.?\s*$/)
-  if (note) { out.note = note[1]; rest = rest.slice(0, note.index) }
-  const def = rest.match(/\.\s+([^"]*?)\s+definition:\s*"([\s\S]*?)"\s*\.?\s*$/)
-  if (def) { out.source = def[1]; out.definition = def[2]; rest = rest.slice(0, def.index) }
+  const note = endNote(rest)   // one-pass helpers, same results as the patterns they replace (SonarQube S5852)
+  if (note) { out.note = note.text; rest = rest.slice(0, note.index) }
+  const def = endDefinition(rest)
+  if (def) { out.source = def.source; out.definition = def.definition; rest = rest.slice(0, def.index) }
   out.signs = rest.replace(/\.\s*$/, '').trim()
   return out
 }

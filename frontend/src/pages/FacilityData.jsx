@@ -11,6 +11,7 @@ import {
   uploadFileWithProgress, previewFacilityUpload, confirmFacilityUpload, discardFacilityUpload,
   getFacilityUploads, getFacilityCoverage, getReportingFacilities, saveReportingFacility, getSubCounties,
 } from '../api/frappe'
+import { randomId } from '../utils/text'
 
 
 const TABS = [
@@ -122,7 +123,7 @@ function UploadTab({ onAddFacility }) {
   async function handleFiles(fileList) {
     const files = Array.from(fileList || [])
     for (const file of files) {
-      const id = `${Date.now()}-${Math.random()}`
+      const id = `${Date.now()}-${randomId()}`
       const ok = /\.xlsx?$/i.test(file.name)
       setItems((prev) => [{ id, fileName: file.name, stage: ok ? 'uploading' : 'failed', progress: 0,
         error: ok ? '' : 'Only Excel files (.xls or .xlsx) exported from KHIS can be uploaded.' }, ...prev])

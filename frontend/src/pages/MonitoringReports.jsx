@@ -16,6 +16,7 @@ import usePaged from '../components/common/usePaged'
 import {
   listMonitoringReports, getMonitoringReport, logMonitoringExport, downloadMonitoringExport,
 } from '../api/frappe'
+import { removeBrackets } from '../utils/text'
 
 // Monitoring Reports (SRS D.5, KRCS 16 Nov 2026): R34 to R40b, each with a summary (cards and charts) and a detail
 // table, the same filters, and exports (CSV and Excel from the server; PDF and JPEG made here). Every view and export
@@ -41,7 +42,7 @@ const legend = { position: 'bottom', labels: { ...tick, boxWidth: 10, boxHeight:
 
 // long labels on two or three lines (no brackets), full text in the tooltip
 function wrap(label, max = 28) {
-  const words = String(label).replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().split(' ')
+  const words = removeBrackets(String(label)).replace(/\s+/g, ' ').trim().split(' ')
   const lines = ['']
   words.forEach((w) => {
     const cur = lines[lines.length - 1]

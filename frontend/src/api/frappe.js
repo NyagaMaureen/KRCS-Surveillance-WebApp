@@ -1,3 +1,5 @@
+import { stripTags, lockedSeconds } from '../utils/text'   // one-pass text helpers (SonarQube S5852)
+
 const BASE = ''
 
 
@@ -12,7 +14,7 @@ export const currentUserFullName = () => (getCookie('full_name') || 'User').repl
 export const currentUserId = () => (getCookie('user_id') || '').replace(/(?:^")|(?:"$)/g, '')
 
 /** Server messages can carry HTML (e.g. Frappe's password feedback): show them as plain text. */
-const plainText = (v) => String(v || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+const plainText = (v) => stripTags(String(v || '').replace(/<br\s*\/?>/gi, ' ')).replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
 function extractErrorMessage(data) {
   return plainText(rawErrorMessage(data)) || 'Request failed'
@@ -176,9 +178,9 @@ function waitText(secs) {
 
 function loginError(raw, status) {
   const text = String(raw || '')
-  const locked = text.match(/locked.*?(\d+)\s*seconds/i)
+  const locked = lockedSeconds(text)
   if (locked) {
-    return `Too many wrong passwords. Your account is locked for ${waitText(locked[1])}. Try again after that, or reset your password.`
+    return `Too many wrong passwords. Your account is locked for ${waitText(locked)}. Try again after that, or reset your password.`
   }
   if (/disabled/i.test(text)) return 'Your account has been deactivated. Contact your administrator.'
   if (status === 429) return 'Too many attempts. Wait a few minutes and try again.'
@@ -802,7 +804,7 @@ export async function createReport(fields) {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(extractErrorMessage(data).replace(/<[^>]+>/g, ''))
+    throw new Error(stripTags(extractErrorMessage(data)))
   }
   return data.message
 }
@@ -915,7 +917,7 @@ export function uploadFileWithProgress(file, { fileName, isPrivate = 1, onProgre
       if (xhr.status >= 200 && xhr.status < 300 && data.message && data.message.file_url) {
         resolve(data.message.file_url)
       } else {
-        reject(new Error(extractErrorMessage(data).replace(/<[^>]+>/g, '') || 'File upload failed'))
+        reject(new Error(stripTags(extractErrorMessage(data)) || 'File upload failed'))
       }
     }
     xhr.send(formData)
@@ -931,7 +933,7 @@ function frappeErrorMessage(data, status) {
       const msgs = JSON.parse(data._server_messages).map((m) => {
         try { return JSON.parse(m).message } catch { return m }
       })
-      const text = msgs.join(' ').replace(/<[^>]+>/g, '').trim()
+      const text = stripTags(msgs.join(' ')).trim()
       if (text) return text
     }
   } catch { /* fall through */ }

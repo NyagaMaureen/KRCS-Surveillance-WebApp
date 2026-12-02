@@ -10,6 +10,7 @@ import ConsentQuestion, { consentOk, consentFields } from '../components/report/
 import { getList, createReport, getMyProfile, getLoggedInUserPhone, getSubCounties, uploadFile, uploadFileWithProgress, previewDiseases, getModelHint, getReporterAdvice } from '../api/frappe'
 import { CATEGORIES, AGE_GROUPS, ANIMAL_EXPOSURE_OPTIONS } from '../data/formOptions'
 import { formatDuration, photoExtension } from '../utils/media'
+import { randomId } from '../utils/text'
 
 // case_definitions.EXPOSURE_QUESTION, read back: the question shown -> the Animal exposure answer it sets
 const EXPOSURE_BY_QUESTION = {
@@ -127,7 +128,7 @@ export default function RecordHealthSignal() {
   const [voiceLang, setVoiceLang] = useState('')   // English | Kiswahili | Both: tells speech-to-text what to expect
   const [mediaConsent, setMediaConsent] = useState({ peopleShown: false, consent: '' })   // default: no person shown
   // one reference per report: if Submit is pressed twice (or the network retries), the server keeps one report
-  const clientRef = useRef(globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `web-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  const clientRef = useRef(globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `web-${Date.now()}-${randomId()}`)
   const [reviewImage, setReviewImage] = useState(null)
 
   const photosRef = useRef(photos)

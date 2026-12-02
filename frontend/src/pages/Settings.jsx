@@ -14,6 +14,7 @@ import AiParts from '../components/risk/AiParts'
 import NotificationPrefs from '../components/settings/NotificationPrefs'
 import SurveillanceAreas from '../components/settings/SurveillanceAreas'
 import { listFeedback } from '../api/frappe'
+import { removeBrackets } from '../utils/text'
 
 const TABS = [
   { key: 'profile', label: 'Profile', icon: UserCircle },
@@ -46,7 +47,7 @@ const PRIORITY_OPTIONS = [
 ]
 
 function cleanDiseaseNameForIcd11(name) {
-  return (name || '').replace(/suspected +/gi, '').replace(/ ?([(][^)]*[)])/g, '').trim()
+  return removeBrackets((name || '').replace(/suspected +/gi, ''), { oneSpace: true }).trim()
 }
 
 function useIcd11Search(query, active) {
