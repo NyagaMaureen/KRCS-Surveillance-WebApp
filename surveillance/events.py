@@ -402,17 +402,20 @@ def recompute_event(event):
 		"first_reported": sigs[0].signal_date, "last_reported": sigs[-1].signal_date,
 		"severity": severity, "reason": _reason(sigs), "data_warning": warning,
 		"linked_alert": doc.get("from_alert") or _linked_alert(doc.disease, doc.sub_county),
-		**_event_point(sigs),
+		**_event_point(sigs, doc),
 	})
 	doc.save(ignore_permissions=True)
 
 
-def _event_point(sigs):
-	"""Map position: average of the signals that have coordinates (usually one CHU or one GPS point)."""
+def _event_point(sigs, doc):
+	"""Map position: average of the signals that have coordinates (usually one CHU or one GPS point).
+	Changed only when the position really moves (KRCS 3 Dec 2026): an event with no position is left as it is, and the
+	average is rounded to the 6 places the field keeps. Before, every hourly and midnight refresh wrote 0.0 -> empty and
+	logged a change nobody made."""
 	pts = [(s.latitude, s.longitude) for s in sigs if s.latitude and s.longitude]
 	if not pts:
-		return {"latitude": None, "longitude": None}
-	return {"latitude": sum(p[0] for p in pts) / len(pts), "longitude": sum(p[1] for p in pts) / len(pts)}
+		return {"latitude": None, "longitude": None} if (doc.get("latitude") or doc.get("longitude")) else {}
+	return {"latitude": round(sum(p[0] for p in pts) / len(pts), 6), "longitude": round(sum(p[1] for p in pts) / len(pts), 6)}
 
 
 def _possible_hint(reason):

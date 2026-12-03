@@ -268,12 +268,26 @@ def compute(doc):
 		"rescaled": bool(skipped), "floorNote": floor_note, "computedOn": str(now_datetime())}
 
 
+def _same_breakdown(old, new):
+	"""True when the saved breakdown says the same as the new one, apart from the time it was worked out ("computedOn")."""
+	try:
+		old = frappe.parse_json(old) if old else None
+	except Exception:
+		return False
+	if not isinstance(old, dict):
+		return False
+	return {k: v for k, v in old.items() if k != "computedOn"} == {k: v for k, v in new.items() if k != "computedOn"}
+
+
 def on_event_save(doc, method=None):
-	"""Keep the score current whenever the event changes (new reports, answers, status)."""
+	"""Keep the score current whenever the event changes (new reports, answers, status).
+	The saved breakdown is replaced only when it says something different: its "computed on" time changes every run, which
+	made the hourly and midnight refreshes log a Risk breakdown change nobody made (KRCS 3 Dec 2026)."""
 	try:
 		r = compute(doc)
 		doc.risk_score = r["score"]
-		doc.risk_breakdown = frappe.as_json(r)
+		if not _same_breakdown(doc.get("risk_breakdown"), r):
+			doc.risk_breakdown = frappe.as_json(r)
 	except Exception:
 		frappe.log_error(title=f"Risk score failed for {doc.name}", message=frappe.get_traceback())
 
