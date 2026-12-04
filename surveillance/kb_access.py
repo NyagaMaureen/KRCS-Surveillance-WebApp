@@ -224,8 +224,10 @@ def resolve(on_behalf_of=None, audience=None, region=None, include_drafts=0, pre
 	else:
 		if not (has_capability(USE) or is_editor):
 			_deny("NO_CAPABILITY")
+		# Administrator holds none of the KRCS roles, so with roles [] only the "All roles" documents matched and
+		# the assistant answered "I could not find approved guidance" (4 Dec 2026). None = every audience.
 		ctx = _staff_context(caller, caller_row or frappe._dict()) if caller != "Administrator" else \
-			{"user": caller, "user_ref": caller, "actor_class": "Staff", "roles": [], "regions": None, "scopes": None,
+			{"user": caller, "user_ref": caller, "actor_class": "Staff", "roles": None, "regions": None, "scopes": None,
 				"sub_county": None, "capabilities": set(get_user_capabilities(caller)), "max_level": 3,
 				"public_only": False, "sensitive": True}
 		ctx.update(approved_only=True, preview=False)
