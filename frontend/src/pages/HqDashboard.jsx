@@ -363,6 +363,10 @@ function Panel({ title, icon: Icon = TrendingUp, note, action, children, height 
     list.set(title, { title, note, wide, node })
     return () => { list.delete(title) }
   }, [exp, title, note, wide])
+  useEffect(() => {
+    // Name each chart after its panel title, for screen readers (WCAG 1.1.1)
+    node.current?.querySelectorAll('canvas').forEach((c) => c.setAttribute('aria-label', title))
+  })
   return (
     <section ref={node} className={`min-w-0 rounded-xl border border-gray-200 bg-white p-5 ${className}`}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
