@@ -13,7 +13,7 @@ import { AiScorecard, TargetLine, AiStatCards, AiFolds } from './AiPerformance'
 import ReportTop from '../components/reports/ReportTop'
 import { downloadPanel, downloadTabPng, printTab, downloadTabExcel } from '../components/dashboard/dashExport'
 import { useCapabilities } from '../context/CapabilitiesContext'
-import { getAdminOverview, getAdminTab, getAdminModels, currentUserFullName } from '../api/frappe'
+import { getAdminOverview, getAdminTab, getAdminModels, getAdminOverrides, currentUserFullName } from '../api/frappe'
 
 // Data & AI Admin dashboard (KRCS 18 Nov 2026): the Data & AI Admin and ICT Admin designs as one workspace.
 // Tabs like the admin dashboard, with its period and From/To filter and its downloads (each panel as PNG; the
@@ -396,11 +396,64 @@ function ReportTab({ report, range, stamp, link, children }) {
 // still include every part
 function AiTab({ range, stamp }) {
   const { data: models } = useLoad(() => getAdminModels(range.from, range.to), [range.from, range.to, stamp])
+  const { data: ov } = useLoad(() => getAdminOverrides(range.from, range.to), [range.from, range.to, stamp])
+  const pct = (v) => (v == null ? 'No data yet' : `${Math.round(v * 100)}%`)
   const { data, error } = useLoad(() => getAdminTab('R38', range.from, range.to), [range.from, range.to, stamp])
   if (!data) return <Loading error={error} />
   const s = data.summary
   return (
     <div className="flex flex-col gap-3">
+      <Panel title="Officer overrides of the AI" icon={RotateCcw} wide
+        note={`How often officers do not follow the AI${ov && ov.period ? ` · ${ov.period}` : ''}`}>
+        {!ov ? <div className="h-20 animate-pulse rounded-lg bg-gray-100" /> : !ov.available ? (
+          <p className="p-8 text-center text-sm text-gray-600">No AI reviews recorded yet.</p>
+        ) : (
+          <div className="space-y-5 p-1">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-gray-200 p-3">
+                <p className="text-xs text-gray-700">Disease changed by the officer (step 3)</p>
+                <p className="text-2xl font-bold tabular-nums text-gray-900">{pct(ov.disease.rate)}</p>
+                <p className="text-xs text-gray-700">{ov.disease.changed} of {ov.disease.reviews} reviews</p>
+              </div>
+              <div className="rounded-lg border border-gray-200 p-3">
+                <p className="text-xs text-gray-700">Decision against the AI risk level (step 5)</p>
+                <p className="text-2xl font-bold tabular-nums text-gray-900">{pct(ov.decisions.rate)}</p>
+                <p className="text-xs text-gray-700">{ov.decisions.againstRisk} of {ov.decisions.total} decisions</p>
+              </div>
+              <div className="rounded-lg border border-gray-200 p-3">
+                <p className="text-xs text-gray-700">Discarded at verification (before AI review)</p>
+                <p className="text-2xl font-bold tabular-nums text-gray-900">{ov.discardedAtVerification}</p>
+              </div>
+            </div>
+            <p className="text-sm font-semibold text-gray-900">{ov.disease.signal}</p>
+            <p className="text-xs text-gray-700">Retraining is suggested at {Math.round(ov.disease.retrain * 100)}% or more once there are at least {ov.disease.minReviews} reviews. This is a signal to look at the model, not an accuracy figure.</p>
+            {ov.byAiDisease.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="red-head w-full border-collapse text-sm">
+                  <thead><tr className="text-left text-xs">
+                    <th className="px-3 py-2">AI suggested</th><th className="px-3 py-2 text-right">Reviews</th>
+                    <th className="px-3 py-2 text-right">Changed</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2">Officers chose instead</th>
+                  </tr></thead>
+                  <tbody>
+                    {ov.byAiDisease.map((d) => (
+                      <tr key={d.disease} className="align-top">
+                        <td className="px-3 py-2 font-semibold text-gray-900">{d.disease}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{d.reviews}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{d.changed}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{pct(d.rate)}</td>
+                        <td className="px-3 py-2 text-gray-900">{d.chosen.length ? d.chosen.map((c) => `${c.disease} (${c.n})`).join(', ') : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {ov.reasons.length > 0 && (
+              <p className="text-xs text-gray-900"><span className="font-semibold">Reasons given:</span> {ov.reasons.map((r) => `${r.reason} (${r.n})`).join(' · ')}</p>
+            )}
+          </div>
+        )}
+      </Panel>
       {/* the same simple layout as the AI Performance page (KRCS 30 Nov 2026) */}
       <Panel title="AI performance against targets" icon={Sparkles} note={data.period} wide>
         <TargetLine measures={s.measures} className="mb-3" />

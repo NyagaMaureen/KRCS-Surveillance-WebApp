@@ -1575,6 +1575,7 @@ const dates = (from, to) => `from_date=${encodeURIComponent(from || '')}&to_date
 export async function getAdminOverview() { return callMethod(`${SYS}get_overview`) }
 export async function getAdminTab(report, from, to) { return callMethod(`${SYS}get_tab?report=${encodeURIComponent(report)}&${dates(from, to)}`) }
 export async function getAdminModels(from, to) { return callMethod(`${SYS}get_models?${dates(from, to)}`) }
+export async function getAdminOverrides(from, to) { return callMethod(`${SYS}get_overrides?${dates(from, to)}`) }
 export async function getSecurity() { return callMethod(`${SYS}get_security`) }
 export async function saveSecurity(settings) { return callMethodPost(`${SYS}save_security`, { settings }) }
 export async function endSession(id) { return callMethodPost(`${SYS}end_session`, { id }) }

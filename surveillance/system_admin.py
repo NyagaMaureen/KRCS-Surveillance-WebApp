@@ -219,6 +219,104 @@ def get_models(from_date=None, to_date=None):
 	return {"models": rows, "period": f"{from_d.strftime('%-d %b %Y')} to {to_d.strftime('%-d %b %Y')}"}
 
 
+# ---------- officer overrides of the AI (when to retrain) ----------
+
+OVERRIDE_MIN_REVIEWS = 20     # fewer reviews than this: too few to judge
+OVERRIDE_WATCH = 0.20         # at or above: watch
+OVERRIDE_RETRAIN = 0.30       # at or above (with enough reviews): consider retraining the disease classifier
+HIGH_RISK = ("High", "Very high")
+
+
+@frappe.whitelist()
+def get_overrides(from_date=None, to_date=None):
+	"""How often officers do not follow the AI, from what the system already records.
+
+	1. Disease choice (step 3 AI triage): AI Output Review keeps the top AI suggestion and the disease the officer chose.
+	   Override rate = "Chose a different disease" / (accepted + chose a different disease).
+	2. Decision (step 5): the event's decision (Confirmed, Not confirmed, Discarded, Escalated) against the AI risk level
+	   shown to the officer. "Discarded" or "Not confirmed" after High or Very high risk, and "Confirmed" or "Escalated"
+	   after Low or Medium risk, are counted as the officer going against the risk score.
+	Discards at verification (step 2, usually by the CHA) happen before the AI output is reviewed: they are left out of both rates and counted separately.
+	The rate is a signal to look at the model, not an accuracy figure; the officer may be right and the model wrong, or the reverse."""
+	_require(*DASHBOARD)
+	from_d, to_d = _period(from_date, to_date, days=84)
+	start, end = get_datetime(f"{from_d} 00:00:00"), get_datetime(f"{to_d} 23:59:59")
+	if not frappe.db.table_exists("AI Output Review"):
+		return {"available": False}
+
+	rows = frappe.db.sql("""select name, event, ai_suggestion, ai_suggestion_name, chosen_disease, review_action, override_reason,
+			risk_level, status, reviewed_on from `tabAI Output Review`
+		where reviewed_on between %s and %s and status in ('Reviewed', 'Reviewed late', 'Closed without review')""",
+		(start, end), as_dict=True)
+
+	accepted = changed = 0
+	by_ai, reasons, weekly = {}, {}, {}
+	for r in rows:
+		act = (r.review_action or "")
+		if act.startswith("Accepted the top AI suggestion"):
+			accepted += 1
+			kind = "accepted"
+		elif act.startswith("Chose a different disease"):
+			changed += 1
+			kind = "changed"
+			reason = (r.override_reason or "No reason given").strip()[:80]
+			reasons[reason] = reasons.get(reason, 0) + 1
+		else:
+			continue
+		name = r.ai_suggestion_name or r.ai_suggestion or "No suggestion"
+		d = by_ai.setdefault(name, {"disease": name, "reviews": 0, "changed": 0, "chosen": {}})
+		d["reviews"] += 1
+		if kind == "changed":
+			d["changed"] += 1
+			c = r.chosen_disease or "Unknown"
+			d["chosen"][c] = d["chosen"].get(c, 0) + 1
+		day = getdate(r.reviewed_on)
+		wk = str(day - timedelta(days=day.weekday()))
+		w = weekly.setdefault(wk, {"week": wk, "reviews": 0, "changed": 0})
+		w["reviews"] += 1
+		w["changed"] += 1 if kind == "changed" else 0
+
+	reviews = accepted + changed
+	rate = round(changed / reviews, 3) if reviews else None
+	if reviews < OVERRIDE_MIN_REVIEWS:
+		signal = "Too few reviews to judge yet"
+	elif rate >= OVERRIDE_RETRAIN:
+		signal = "Consider retraining: officers change the AI's disease often"
+	elif rate >= OVERRIDE_WATCH:
+		signal = "Watch: officers change the AI's disease fairly often"
+	else:
+		signal = "Officers mostly agree with the AI's disease suggestion"
+
+	decisions = frappe.db.sql("""select e.decision, o.risk_level, count(*) n from `tabSurveillance Event` e
+		left join `tabAI Output Review` o on o.event = e.name
+		where e.decision in ('Confirmed', 'Not confirmed', 'Discarded', 'Escalated') and e.decided_on between %s and %s
+			and (o.status is null or o.status != 'Closed without review')
+		group by e.decision, o.risk_level""", (start, end), as_dict=True)
+	grid, against, total_dec = {}, 0, 0
+	for r in decisions:
+		lvl = r.risk_level or "No AI risk score"
+		g = grid.setdefault(r.decision, {"decision": r.decision, "high": 0, "lower": 0, "none": 0})
+		key = "high" if lvl in HIGH_RISK else ("none" if lvl == "No AI risk score" else "lower")
+		g[key] += cint(r.n)
+		total_dec += cint(r.n)
+		if r.decision in ("Discarded", "Not confirmed") and key == "high":
+			against += cint(r.n)
+		if r.decision in ("Confirmed", "Escalated") and key == "lower":
+			against += cint(r.n)
+
+	early = frappe.db.count("AI Output Review", {"status": "Closed without review", "reviewed_on": ["between", [start, end]]})
+	return {"available": True, "period": f"{from_d.strftime('%-d %b %Y')} to {to_d.strftime('%-d %b %Y')}",
+		"disease": {"reviews": reviews, "accepted": accepted, "changed": changed, "rate": rate, "signal": signal,
+			"minReviews": OVERRIDE_MIN_REVIEWS, "watch": OVERRIDE_WATCH, "retrain": OVERRIDE_RETRAIN},
+		"byAiDisease": sorted(({**d, "chosen": [{"disease": k, "n": v} for k, v in sorted(d["chosen"].items(), key=lambda x: -x[1])[:3]],
+			"rate": round(d["changed"] / d["reviews"], 3)} for d in by_ai.values()), key=lambda d: -d["reviews"]),
+		"reasons": [{"reason": k, "n": v} for k, v in sorted(reasons.items(), key=lambda x: -x[1])[:8]],
+		"weekly": [weekly[k] for k in sorted(weekly)],
+		"decisions": {"total": total_dec, "againstRisk": against,
+			"rate": round(against / total_dec, 3) if total_dec else None, "grid": list(grid.values())},
+		"discardedAtVerification": early}
+
+
 # ---------- security ----------
 
 PRIVILEGED_ROLES = {"System Manager", "Administrator"}
