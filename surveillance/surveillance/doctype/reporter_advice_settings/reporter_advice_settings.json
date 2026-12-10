@@ -6,7 +6,7 @@
  "owner": "Administrator",
  "modified_by": "Administrator",
  "creation": "2026-10-30 17:00:00.000000",
- "modified": "2026-10-30 17:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "fields": [
   {
    "fieldname": "general_advice",
@@ -14,10 +14,19 @@
    "label": "General next steps for reporters",
    "description": "One per line. Shown after every report, under the disease-specific steps.",
    "default": "Keep the sick person's contacts in mind; the surveillance officer may call you.\nIf someone gets worse, take them to the nearest health facility.\nWash hands with soap after caring for a sick person."
+  },
+  {
+   "fieldname": "read_seconds",
+   "fieldtype": "Int",
+   "label": "Seconds before reporters can confirm",
+   "description": "How long the next-steps screen in the mobile app stays locked after a report, so reporters read it. 0 turns the wait off; at most 600.",
+   "default": "60",
+   "non_negative": 1
   }
  ],
  "field_order": [
-  "general_advice"
+  "general_advice",
+  "read_seconds"
  ],
  "links": [],
  "states": [],

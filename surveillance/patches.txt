@@ -53,3 +53,4 @@ surveillance.patches.help_contact_defaults
 surveillance.patches.help_faqs_more
 surveillance.patches.help_faqs_admin
 surveillance.patches.remove_idsr_edge_note
+surveillance.patches.reporter_read_seconds_default
