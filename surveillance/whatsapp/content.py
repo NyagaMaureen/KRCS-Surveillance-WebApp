@@ -32,7 +32,7 @@ KEYWORDS = {
 # Approved by the KRCS Data Protection Officer (November 2026), from the DPIA review. Kept in code on purpose, so a
 # change goes through review. Change the version when the wording changes in substance: everyone is then asked again,
 # and the WhatsApp Consent Log shows which text each person saw (the version, and the language: "privacyNotice" below).
-PRIVACY_VERSION = "2026-11"
+PRIVACY_VERSION = "2026-12"  # 6b bundle: service areas (6e), policy link (6h), number request (1j)
 
 HELP_EN = f"""*KRCS Surveillance Support & Hotlines*
 
@@ -391,18 +391,52 @@ T = {
 		"emergency": f"If someone's life is in danger, call *999* or *112* now. KRCS toll-free: *{HOTLINE}* _(free, 24 hours)_.",
 		"errorGeneric": f"Sorry, something went wrong on our side. Type *menu* to start again, or call *{HOTLINE}*.",
 		"typeNumber": "Reply with the number of your choice.",
+		"missedReply": "Sorry, our last reply didn't reach you. Here it is again:",
+		"emojiOnly": "Thanks! To carry on, please answer this:",
 		"welcome": "*Welcome to Kenya Red Cross Society*\n\nI'm the KRCS Health Surveillance & Community Alert Assistant.\n\n"
-		"_Serving both authorised health workers and community members across Kenya._\n\nPlease choose an option:",
+		"_Serving authorised health workers across Kenya, and community members in Dadaab and Kalobeyei._\n\nPlease choose an option:",
 		"roleCommunity": "Community member",
 		"roleStaff": "KRCS Staff / CHP",
 		"roleHelp": "Help & hotlines",
 		"notStaff": lambda phone: f"This WhatsApp number (*{phone}*) is not linked to an active KRCS staff account.\n\n"
-		"Ask your supervisor to add it as the *Mobile No* on your KRCS user profile, or continue as a community member.",
+		"If your KRCS account has a different number, type that number here. Otherwise ask your supervisor to add this one as the "
+		"*Mobile No* on your KRCS user profile, or continue as a community member.",
 		"back": "Back",
 		"staffVerified": _staff_en,
+		"stepTitle": _step_en,
+		# 1j: WhatsApp gave no number (username users)
+		"askNumber": "WhatsApp didn't share your phone number with us. Please type it, so a health worker can contact you about "
+		"your report (for example 0712 345 678). Or tap *Skip*.",
+		"numberInvalid": "That doesn't look like a phone number.",
+		"numberSkipped": "No problem. Your reports will go in without a number.",
+		"numberSaved": lambda number: f"Thank you. We'll use *{number}* if a health worker needs to contact you.",
+		# 6i: staff sessions opened by typing the number on a KRCS account
+		"staffNumberAsk": "Please type the phone number on your KRCS account (for example 0712 345 678), or continue as a "
+		"community member.",
+		"staffNumberNo": "That number is not on an active KRCS staff account. Check it and type it again, or continue as a "
+		"community member.",
+		"staffTooMany": "Too many numbers tried. Please wait an hour, or continue as a community member.",
+		"staffSessionStarted": lambda name: f"Staff session started for *{name}*. The account holder has been emailed. "
+		"It ends when you type *end*, or after 10 minutes without a message.",
+		"staffSessionClosed": lambda kept: "Staff session ended." + (" Your draft report is kept: type the same number again "
+		"to carry on." if kept else ""),
+		"staffSessionEnded": lambda reason: {
+			"idle": "Your staff session ended after 10 minutes without a message.",
+			"desk": "Your staff session was ended by the KRCS desk.",
+		}.get(reason, "Your staff session ended.") + " Your draft report is kept for your account.",
+		# 6e: outside the service areas
+		"outOfArea": f"Thank you. For now this service takes community reports only from Dadaab and Kalobeyei, so we have not "
+		f"taken this report. Please call *{HOTLINE}* _(free)_ or the KRCS hotline *{CONTACT['phone']}*, or tell your local "
+		"health facility. If someone's life is in danger, call *999* or *112*.",
+		# 6g
+		"photoTip": "Ask before taking a photo of anyone. For a child, ask a parent or guardian.",
+		# 5f
+		"abusive": "I'm here to help with health reports and questions. Please keep messages respectful so we can help you.",
 		"portal": "*KRCS Health Surveillance Portal*\n\nSelect an option below to proceed:",
 		"menuReport": "Submit health report",
 		"menuStatus": "Check report status",
+		"menuCommunity": "Report as community",
+		"menuCommunityDesc": "Report as a community member, not as staff",
 		"menuRecent": "My recent reports",
 		"menuHelp": "Help & support",
 		"menuPrivacy": "Privacy policy",
@@ -443,12 +477,24 @@ T = {
 		"paused": lambda minutes: f"*Session paused*\n\nYour session was paused after {minutes} minutes of inactivity. "
 		"Your unfinished report has been kept as a draft.\n\nWould you like to continue where you left off?",
 		"resumeBtn": "Continue",
+		# A button title is at most 20 characters, so the progress is short there and in full in midReport.
+		"resumeProgress": lambda done, total: f"Continue ({done} of {total})",
+		"midReport": lambda p: "You're in the middle of a report"
+		+ (f" ({p[0]} of {p[1]} questions answered)" if p else "")
+		+ ". Here is where you left off.\n\n_Type *cancel* to discard it, or *menu* again to pause it._",
+		"staffCheckFailed": "*We couldn't confirm your staff account just now.*\n\n"
+		"Your unfinished report is kept. Try again in a moment, or discard the report.",
+		"staffCheckStill": "Your staff account still can't be confirmed, so the report is on hold. If your number or "
+		"account has changed, contact your supervisor. Your report is kept until you discard it.",
+		"staffCheckOk": "Your account is confirmed. Here is your report again.",
+		"staffCheckRetry": "Try again",
+		"staffCheckDiscard": "Discard report",
 		"restartBtn": "Start over",
 		"cancelled": "*Report discarded*\n\nYour draft report has been cancelled. Nothing was sent.",
 		"media": {"image": "Photo", "document": "Document", "audio": "Voice note", "video": "Video"},
 		"mediaAdded": lambda what, n: f"*{what} attached*\n\nSupporting items attached: *{n}*",
 		"mediaRefused": "That file type cannot be added to a report. Please send a photo, video, voice note or PDF.",
-		"mediaNotSaved": lambda ref, n: f"Report *{ref}* was saved, but {n} attached file(s) could not be added. Each file must be 10 MB or smaller.",
+		"mediaNotSaved": lambda ref, n: f"Report *{ref}* was saved, but {n} attached file(s) could not be added. Please send them again, or share them with the KRCS staff who contact you.",
 		"moreOrReview": "_You can add more photos, files or voice notes, or tap *Proceed to review*._",
 		"skip": "Skip",
 		"more": "More",
@@ -547,12 +593,60 @@ T = {
 		"describeMedia": "Photo saved with your report. Please also type a short description of what is happening, or tap *Step by step*.",
 		"describeVoice": "Voice note saved with your report. It could not be read automatically, so please also type a short "
 		"description, or tap *Step by step*.",
+		# Voice notes read in the background (voice.py, PLAN.md Step 3). Button titles: 20 characters at most.
+		"voiceAck": "Got your voice note, and it's saved. Turning it into text takes a minute or two. "
+		"I'll message you if I need anything else.",
+		"voiceStepAck": "Got your voice note, and it's saved. I'll fill in this answer once it's turned into text. "
+		"Next question:",
+		"voiceQuestionAck": "Got your voice note, and it's saved. Turning it into text takes a minute or two. "
+		"I'll answer as soon as it's done.",
+		"voiceTypeInstead": "Type it instead",
+		"voiceAnother": "Got this one too. I'll read your voice notes together.",
+		"voiceWaitPlace": "While you wait: please share where this is happening. Tap *Send location*. You can also send a photo.",
+		"voiceWaitPhoto": "While you wait, you can send a photo if you have one.",
+		"voicePlaceSaved": "Location saved. You can send a photo too, or just wait.",
+		"voicePhotoSaved": "Photo saved with your report.",
+		"voiceTypedAdded": "Added. I'll read it together with your voice note.",
+		"voiceAlreadyRead": "Your voice note has already been read.",
+		"voiceTypeQuestion": "Please type your question.",
+		"voiceSlow": "Still working on your voice note, almost there.",
+		"voiceLate": "Your voice note is taking longer than usual. You can type it instead, or send the report as it is "
+		"with the voice note attached.",
+		"voiceLateQuestion": "Your voice note is taking longer than usual. You can type your question instead.",
+		"voiceReviewWaiting": "Your voice note is still being turned into text. Please wait a moment, type it instead, or "
+		"send the report as it is with the voice note attached.",
+		"voiceTypeIt": "Type it",
+		"voiceSendAsIs": "Send as is",
+		"voiceAbout": lambda hhmm: f"*About your voice note at {hhmm}:*",
+		"voiceAdded": lambda items: f"From your voice note I added: {items}.",
+		"voiceNothingNew": "I read your voice note. It didn't add anything new to your report.",
+		"voiceNotFound": "I couldn't find the answer to that question in it, so please give it at the review.",
+		"voiceFailed": "I couldn't turn your voice note into text. It's saved with your report.",
+		"voiceFailedSaved": "I couldn't turn it into text, but it's saved with your report and our team can listen to it.",
+		"voiceFailedQuestion": "I couldn't turn your voice note into text. Please type your question.",
+		"voiceFailedStep": "I couldn't turn it into text. It's saved with your report; please give that answer at the review.",
+		"voiceHeard": lambda words: f'I heard: "{words}". Is that right?',
+		"voiceYes": "Yes",
+		"voiceKeep": lambda value: f"Keep {value}",
+		"voiceConflict": lambda what: f"Your voice note says {what}. Use that?",
+		"voicePhrases": {
+			"affected_count": lambda n: f"{n} people affected",
+			"deaths_count": lambda n: f"{n} deaths",
+			"onset_date": lambda d: f"it started {d}",
+			"location_name": lambda p: f"place {p}",
+		},
+		"voiceMark": {"pending": "voice note, being read", "done": "from voice note", "missing": "not in voice note"},
 		"heard": lambda words: f'*From your voice note:*\n_"{words}"_\n\nPlease check the answers below, as the words may not be exact.',
 		"clinicalBoundary": "I can't confirm what illness someone has, or advise on medicines or doses. A health worker needs to examine "
 		"the person, so please take them to the nearest health facility.",
 		"privacyNotice": "*Your privacy*\n\nKenya Red Cross collects what you send here to detect and respond to disease outbreaks. "
-		"Your number, name and report are stored in Kenya and seen only by authorised KRCS staff. WhatsApp (Meta) carries these "
-		f"messages and processes them outside Kenya. Type *PRIVACY* at any time for your rights, or call *{HOTLINE}*.\n\nDo you agree?",
+		"For now, community reports are taken only from Dadaab and Kalobeyei. "
+		"Your number, name and report are stored in Kenya and seen only by authorised KRCS staff. If WhatsApp doesn't share your "
+		"number with us, we may ask you for it so a health worker can contact you about your report. You can skip this. "
+		"WhatsApp (Meta) carries these "
+		f"messages and processes them outside Kenya. Type *PRIVACY* at any time for your rights, or call *{HOTLINE}*.",
+		"privacyAgreeAsk": "Do you agree?",
+		"privacyPolicy": lambda url: f"Our privacy policy: {url}",
 		"privacyAgree": "Agree",
 		"privacyDecline": "Decline",
 		"privacyDeclined": f"We have not taken a report. You can still report by calling *{HOTLINE}* _(free)_ or by telling your "
@@ -644,18 +738,47 @@ T = {
 		"emergency": f"Ikiwa maisha ya mtu yako hatarini, piga *999* au *112* sasa. Nambari ya bure ya KRCS: *{HOTLINE}* _(bure, saa 24)_.",
 		"errorGeneric": f"Samahani, kuna hitilafu upande wetu. Andika *menyu* kuanza upya, au piga *{HOTLINE}*.",
 		"typeNumber": "Jibu kwa namba ya chaguo lako.",
+		"missedReply": "Samahani, jibu letu la mwisho halikukufikia. Hili hapa tena:",
+		"emojiOnly": "Asante! Ili kuendelea, tafadhali jibu hili:",
 		"welcome": "*Karibu Kenya Red Cross Society*\n\nMimi ni Msaidizi wa Ufuatiliaji wa Afya na Tahadhari za Jamii wa KRCS.\n\n"
-		"_Nikihudumia wahudumu wa afya walioidhinishwa na wanajamii kote Kenya._\n\nTafadhali chagua:",
+		"_Nikihudumia wahudumu wa afya walioidhinishwa kote Kenya, na wanajamii wa Dadaab na Kalobeyei._\n\nTafadhali chagua:",
 		"roleCommunity": "Mwanajamii",
 		"roleStaff": "Mfanyakazi wa KRCS",
 		"roleHelp": "Msaada na dharura",
 		"notStaff": lambda phone: f"Nambari hii ya WhatsApp (*{phone}*) haijaunganishwa na akaunti hai ya mfanyakazi wa KRCS.\n\n"
-		"Mwombe msimamizi wako aiongeze kama *Mobile No* kwenye wasifu wako wa KRCS, au endelea kama mwanajamii.",
+		"Ikiwa akaunti yako ya KRCS ina nambari nyingine, iandike hapa. La sivyo mwombe msimamizi wako aiongeze hii kama "
+		"*Mobile No* kwenye wasifu wako wa KRCS, au endelea kama mwanajamii.",
 		"back": "Rudi",
 		"staffVerified": _staff_sw,
+		"stepTitle": _step_sw,
+		"askNumber": "WhatsApp haikutushirikisha nambari yako ya simu. Tafadhali iandike, ili mhudumu wa afya awasiliane nawe "
+		"kuhusu taarifa yako (kwa mfano 0712 345 678). Au gusa *Ruka*.",
+		"numberInvalid": "Hiyo haionekani kuwa nambari ya simu.",
+		"numberSkipped": "Sawa. Taarifa zako zitatumwa bila nambari.",
+		"numberSaved": lambda number: f"Asante. Tutatumia *{number}* ikiwa mhudumu wa afya atahitaji kuwasiliana nawe.",
+		"staffNumberAsk": "Tafadhali andika nambari ya simu iliyo kwenye akaunti yako ya KRCS (kwa mfano 0712 345 678), au "
+		"endelea kama mwanajamii.",
+		"staffNumberNo": "Nambari hiyo haiko kwenye akaunti hai ya mfanyakazi wa KRCS. Iangalie na uiandike tena, au endelea kama "
+		"mwanajamii.",
+		"staffTooMany": "Umejaribu nambari nyingi mno. Tafadhali subiri saa moja, au endelea kama mwanajamii.",
+		"staffSessionStarted": lambda name: f"Kikao cha mfanyakazi kimeanza kwa *{name}*. Mwenye akaunti ametumiwa barua pepe. "
+		"Kinaisha ukiandika *maliza*, au baada ya dakika 10 bila ujumbe.",
+		"staffSessionClosed": lambda kept: "Kikao cha mfanyakazi kimeisha." + (" Rasimu ya taarifa yako imehifadhiwa: andika "
+		"nambari ile ile tena ili kuendelea." if kept else ""),
+		"staffSessionEnded": lambda reason: {
+			"idle": "Kikao chako cha mfanyakazi kimeisha baada ya dakika 10 bila ujumbe.",
+			"desk": "Kikao chako cha mfanyakazi kimemalizwa na dawati la KRCS.",
+		}.get(reason, "Kikao chako cha mfanyakazi kimeisha.") + " Rasimu ya taarifa yako imehifadhiwa kwa akaunti yako.",
+		"outOfArea": f"Asante. Kwa sasa huduma hii inapokea taarifa za jamii kutoka Dadaab na Kalobeyei pekee, kwa hivyo "
+		f"hatujapokea taarifa hii. Tafadhali piga *{HOTLINE}* _(bure)_ au nambari ya KRCS *{CONTACT['phone']}*, au mwambie "
+		"kituo cha afya kilicho karibu. Ikiwa maisha ya mtu yako hatarini, piga *999* au *112*.",
+		"photoTip": "Omba ruhusa kabla ya kumpiga mtu picha. Kwa mtoto, muombe mzazi au mlezi.",
+		"abusive": "Niko hapa kusaidia na taarifa za afya na maswali. Tafadhali tumia lugha ya heshima ili tuweze kukusaidia.",
 		"portal": "*Mfumo wa Ufuatiliaji wa Afya wa KRCS*\n\nChagua hapa chini kuendelea:",
 		"menuReport": "Tuma taarifa ya afya",
 		"menuStatus": "Hali ya taarifa",
+		"menuCommunity": "Ripoti kama mwanajamii",
+		"menuCommunityDesc": "Tuma taarifa kama mwanajamii, si kama mfanyakazi",
 		"menuRecent": "Taarifa zangu",
 		"menuHelp": "Msaada",
 		"menuPrivacy": "Sera ya faragha",
@@ -694,12 +817,23 @@ T = {
 		"paused": lambda minutes: f"*Mazungumzo yamesitishwa*\n\nMazungumzo yako yamesitishwa baada ya dakika {minutes} bila shughuli. "
 		"Taarifa yako ambayo hukumaliza imehifadhiwa kama rasimu.\n\nUngependa kuendelea ulipoishia?",
 		"resumeBtn": "Endelea",
+		"resumeProgress": lambda done, total: f"Endelea ({done}/{total})",
+		"midReport": lambda p: "Uko katikati ya kuandika taarifa"
+		+ (f" (umejibu maswali {p[0]} kati ya {p[1]})" if p else "")
+		+ ". Hapa ndipo ulipoishia.\n\n_Andika *ghairi* kuifuta, au *menyu* tena kuisitisha._",
+		"staffCheckFailed": "*Hatukuweza kuthibitisha akaunti yako ya mfanyakazi kwa sasa.*\n\n"
+		"Taarifa yako ambayo hukumaliza imehifadhiwa. Jaribu tena baada ya muda mfupi, au ifute.",
+		"staffCheckStill": "Akaunti yako ya mfanyakazi bado haijathibitishwa, kwa hivyo taarifa imesimamishwa. Ikiwa "
+		"nambari au akaunti yako imebadilika, wasiliana na msimamizi wako. Taarifa yako inahifadhiwa hadi uifute.",
+		"staffCheckOk": "Akaunti yako imethibitishwa. Hii hapa taarifa yako tena.",
+		"staffCheckRetry": "Jaribu tena",
+		"staffCheckDiscard": "Futa taarifa",
 		"restartBtn": "Anza upya",
 		"cancelled": "*Taarifa imefutwa*\n\nRasimu ya taarifa yako imeghairiwa. Hakuna kilichotumwa.",
 		"media": {"image": "Picha", "document": "Hati", "audio": "Ujumbe wa sauti", "video": "Video"},
 		"mediaAdded": lambda what, n: f"*{what} imeambatanishwa*\n\nVitu vilivyoambatanishwa: *{n}*",
 		"mediaRefused": "Aina hii ya faili haiwezi kuongezwa kwenye taarifa. Tafadhali tuma picha, video, ujumbe wa sauti au PDF.",
-		"mediaNotSaved": lambda ref, n: f"Taarifa *{ref}* imehifadhiwa, lakini faili {n} hazikuweza kuongezwa. Kila faili lisizidi MB 10.",
+		"mediaNotSaved": lambda ref, n: f"Taarifa *{ref}* imehifadhiwa, lakini faili {n} hazikuweza kuongezwa. Tafadhali zitume tena, au uwape wafanyakazi wa KRCS watakaowasiliana nawe.",
 		"moreOrReview": "_Unaweza kuongeza picha, hati au ujumbe wa sauti zaidi, au bonyeza *Endelea kukagua*._",
 		"skip": "Ruka",
 		"more": "Zaidi",
@@ -790,13 +924,59 @@ T = {
 		"*Hatua kwa hatua*.",
 		"describeVoice": "Ujumbe wa sauti umehifadhiwa na taarifa yako. Haukuweza kusomwa kiotomatiki, kwa hivyo "
 		"tafadhali pia andika maelezo mafupi, au bonyeza *Hatua kwa hatua*.",
+		"voiceAck": "Nimepokea ujumbe wako wa sauti, na umehifadhiwa. Kuugeuza kuwa maandishi huchukua dakika moja au "
+		"mbili. Nitakutumia ujumbe nikihitaji kitu kingine.",
+		"voiceStepAck": "Nimepokea ujumbe wako wa sauti, na umehifadhiwa. Nitajaza jibu hili ukishageuzwa kuwa maandishi. "
+		"Swali linalofuata:",
+		"voiceQuestionAck": "Nimepokea ujumbe wako wa sauti, na umehifadhiwa. Kuugeuza kuwa maandishi huchukua dakika "
+		"moja au mbili. Nitakujibu mara tu ukikamilika.",
+		"voiceTypeInstead": "Andika badala yake",
+		"voiceAnother": "Nimepokea huu pia. Nitasoma jumbe zako za sauti pamoja.",
+		"voiceWaitPlace": "Unaposubiri: tafadhali tuma mahali hili linatokea. Bonyeza *Send location*. Unaweza pia kutuma picha.",
+		"voiceWaitPhoto": "Unaposubiri, unaweza kutuma picha ikiwa unayo.",
+		"voicePlaceSaved": "Mahali pamehifadhiwa. Unaweza pia kutuma picha, au subiri tu.",
+		"voicePhotoSaved": "Picha imehifadhiwa na taarifa yako.",
+		"voiceTypedAdded": "Imeongezwa. Nitaisoma pamoja na ujumbe wako wa sauti.",
+		"voiceAlreadyRead": "Ujumbe wako wa sauti tayari umesomwa.",
+		"voiceTypeQuestion": "Tafadhali andika swali lako.",
+		"voiceSlow": "Bado ninashughulikia ujumbe wako wa sauti, karibu kumaliza.",
+		"voiceLate": "Ujumbe wako wa sauti unachukua muda mrefu kuliko kawaida. Unaweza kuandika badala yake, au kutuma "
+		"taarifa ilivyo pamoja na ujumbe wa sauti.",
+		"voiceLateQuestion": "Ujumbe wako wa sauti unachukua muda mrefu kuliko kawaida. Unaweza kuandika swali lako badala yake.",
+		"voiceReviewWaiting": "Ujumbe wako wa sauti bado unageuzwa kuwa maandishi. Tafadhali subiri kidogo, andika badala "
+		"yake, au tuma taarifa ilivyo pamoja na ujumbe wa sauti.",
+		"voiceTypeIt": "Andika",
+		"voiceSendAsIs": "Tuma ilivyo",
+		"voiceAbout": lambda hhmm: f"*Kuhusu ujumbe wako wa sauti wa saa {hhmm}:*",
+		"voiceAdded": lambda items: f"Kutoka kwenye ujumbe wako wa sauti nimeongeza: {items}.",
+		"voiceNothingNew": "Nimesoma ujumbe wako wa sauti. Haukuongeza kitu kipya kwenye taarifa yako.",
+		"voiceNotFound": "Sikupata jibu la swali hilo ndani yake, kwa hivyo tafadhali ulijibu wakati wa kukagua.",
+		"voiceFailed": "Sikuweza kugeuza ujumbe wako wa sauti kuwa maandishi. Umehifadhiwa na taarifa yako.",
+		"voiceFailedSaved": "Sikuweza kuugeuza kuwa maandishi, lakini umehifadhiwa na taarifa yako na timu yetu inaweza kuusikiliza.",
+		"voiceFailedQuestion": "Sikuweza kugeuza ujumbe wako wa sauti kuwa maandishi. Tafadhali andika swali lako.",
+		"voiceFailedStep": "Sikuweza kuugeuza kuwa maandishi. Umehifadhiwa na taarifa yako; tafadhali toa jibu hilo wakati wa kukagua.",
+		"voiceHeard": lambda words: f'Nimesikia: "{words}". Je, ni sahihi?',
+		"voiceYes": "Ndiyo",
+		"voiceKeep": lambda value: f"Baki na {value}",
+		"voiceConflict": lambda what: f"Ujumbe wako wa sauti unasema {what}. Nitumie hilo?",
+		"voicePhrases": {
+			"affected_count": lambda n: f"watu {n} wameathirika",
+			"deaths_count": lambda n: f"vifo {n}",
+			"onset_date": lambda d: f"ilianza {d}",
+			"location_name": lambda p: f"mahali {p}",
+		},
+		"voiceMark": {"pending": "ujumbe wa sauti, unasomwa", "done": "kutoka ujumbe wa sauti", "missing": "haupo kwenye ujumbe wa sauti"},
 		"heard": lambda words: f'*Kutoka kwenye ujumbe wako wa sauti:*\n_"{words}"_\n\nTafadhali kagua majibu hapa chini, kwani maneno huenda yasiwe sahihi kabisa.',
 		"clinicalBoundary": "Siwezi kuthibitisha ugonjwa wa mtu, wala kushauri kuhusu dawa au vipimo vyake. Mhudumu wa afya anahitaji "
 		"kumchunguza mtu huyo, kwa hivyo tafadhali mpeleke kituo cha afya kilicho karibu.",
 		"privacyNotice": "*Faragha yako*\n\nKenya Red Cross hukusanya unachotuma hapa ili kugundua na kukabili milipuko ya magonjwa. "
-		"Nambari, jina na taarifa yako huhifadhiwa Kenya na huonekana kwa wafanyakazi wa KRCS walioidhinishwa pekee. WhatsApp (Meta) "
-		f"hubeba ujumbe huu na kuuchakata nje ya Kenya. Andika *FARAGHA* wakati wowote kujua haki zako, au piga *{HOTLINE}*.\n\n"
-		"Je, unakubali?",
+		"Kwa sasa, taarifa za jamii zinapokelewa kutoka Dadaab na Kalobeyei pekee. "
+		"Nambari, jina na taarifa yako huhifadhiwa Kenya na huonekana kwa wafanyakazi wa KRCS walioidhinishwa pekee. Ikiwa WhatsApp "
+		"haitushirikishi nambari yako, tunaweza kukuomba ili mhudumu wa afya awasiliane nawe kuhusu taarifa yako. Unaweza kuruka hili. "
+		"WhatsApp (Meta) "
+		f"hubeba ujumbe huu na kuuchakata nje ya Kenya. Andika *FARAGHA* wakati wowote kujua haki zako, au piga *{HOTLINE}*.",
+		"privacyAgreeAsk": "Je, unakubali?",
+		"privacyPolicy": lambda url: f"Sera yetu ya faragha: {url}",
 		"privacyAgree": "Nakubali",
 		"privacyDecline": "Sikubali",
 		"privacyDeclined": f"Hatujapokea taarifa. Bado unaweza kuripoti kwa kupiga *{HOTLINE}* _(bure)_ au kumwambia Mhudumu wako "
@@ -883,3 +1063,76 @@ T = {
 		"attached": lambda files, notes: f"faili {files}, maelezo {notes}",
 	},
 }
+
+
+# Step 4: messages read as a whole during a report (conversation/understand.py).
+UNDERSTAND = {
+	"en": {
+		"alsoNoted": lambda items: f"Also noted: {items}.",
+		"understoodNoted": lambda items: f"Noted: {items}.",
+		"changed": lambda items: f"Changed: {items}.",
+		"removedSymptoms": lambda labels: f"removed {labels}",
+		"alreadyFound": lambda items: f"Sorry, you did say so. From your earlier messages I noted: {items}.",
+		"alreadySorry": "Sorry, I couldn't find that in your earlier messages. Please answer the question below once more.",
+		"thanksMidReport": "You're welcome. Your report is not sent yet; please answer the question below.",
+		"otherLanguage": "Thank you. I can only read English and Swahili, so a KRCS staff member will read your message.",
+		"otherLanguageOffer": "Send it to KRCS staff now? Or continue in English or Swahili, step by step.",
+		"handoffOffer": "Having trouble with this question? You can send your report to KRCS staff as it is, and someone will "
+		"follow up. Or answer the question below.",
+		"handoffButton": "Send to KRCS staff",
+		"handoffDone": "Your report has been passed to KRCS staff as it is. Someone will follow up.",
+		"conflictAsk": lambda name, old, new: f"*{name}*: earlier you said *{old}*, now *{new}*. Which is right?",
+		"backToReport": "*Back to your report:*",
+		"inferredMark": "guessed, change it if wrong",
+		"matchedMark": "worked out from the place you named",
+		"sameEventAsk": lambda ref: f"You sent report *{ref}* recently with some of the same signs. Is this the same "
+		"event? I can add these details to it, or send a new report.",
+		"sameEventAdd": "Add to that report",
+		"sameEventNew": "New report",
+		"sameEventAdded": lambda ref: f"*Added to report {ref}.* The surveillance team can see the new details.",
+		"hazard": {
+			"flood": f"*Flooding:* move to higher ground and keep away from moving water. For rescue call *999* or *112*, "
+			f"or KRCS *{HOTLINE}* _(free, 24 hours)_.",
+			"fire": f"*Fire:* get everyone out and keep away. Call *999* or *112* now, or KRCS *{HOTLINE}*.",
+			"gbv": "*If someone has been sexually or physically assaulted:* call the free GBV helpline *1195* (24 hours), or the "
+			"police on *999*. For a child, call Childline *116*. Going to a health facility within 72 hours matters.",
+			"missing": f"*Missing person:* report it to the nearest police station or call *999*. KRCS can help trace family on "
+			f"*{HOTLINE}*. For a missing child, also call Childline *116*.",
+		},
+	},
+	"sw": {
+		"alsoNoted": lambda items: f"Pia nimeandika: {items}.",
+		"understoodNoted": lambda items: f"Nimeandika: {items}.",
+		"changed": lambda items: f"Nimebadilisha: {items}.",
+		"removedSymptoms": lambda labels: f"nimeondoa {labels}",
+		"alreadyFound": lambda items: f"Samahani, ulisema hivyo. Kutoka kwa jumbe zako za awali nimeandika: {items}.",
+		"alreadySorry": "Samahani, sikupata hilo kwenye jumbe zako za awali. Tafadhali jibu swali lililo hapa chini tena.",
+		"thanksMidReport": "Karibu. Taarifa yako bado haijatumwa; tafadhali jibu swali lililo hapa chini.",
+		"otherLanguage": "Asante. Naweza kusoma Kiingereza na Kiswahili tu, kwa hiyo mfanyakazi wa KRCS atasoma ujumbe wako.",
+		"otherLanguageOffer": "Uitume kwa wafanyakazi wa KRCS sasa? Au endelea kwa Kiingereza au Kiswahili, hatua kwa hatua.",
+		"handoffOffer": "Una shida na swali hili? Unaweza kutuma taarifa yako kwa wafanyakazi wa KRCS ilivyo, na mtu "
+		"atafuatilia. Au jibu swali lililo hapa chini.",
+		"handoffButton": "Tuma kwa KRCS",
+		"handoffDone": "Taarifa yako imetumwa kwa wafanyakazi wa KRCS ilivyo. Mtu atafuatilia.",
+		"conflictAsk": lambda name, old, new: f"*{name}*: awali ulisema *{old}*, sasa *{new}*. Lipi ni sahihi?",
+		"backToReport": "*Turudi kwenye taarifa yako:*",
+		"inferredMark": "nimekisia, badilisha kama si sahihi",
+		"matchedMark": "kutoka mahali ulipotaja",
+		"sameEventAsk": lambda ref: f"Ulituma taarifa *{ref}* hivi karibuni yenye dalili kama hizi. Je, ni tukio lilelile? "
+		"Naweza kuongeza maelezo haya kwenye taarifa hiyo, au kutuma taarifa mpya.",
+		"sameEventAdd": "Ongeza kwenye hiyo",
+		"sameEventNew": "Taarifa mpya",
+		"sameEventAdded": lambda ref: f"*Nimeongeza kwenye taarifa {ref}.* Timu ya ufuatiliaji inaona maelezo mapya.",
+		"hazard": {
+			"flood": f"*Mafuriko:* hamia sehemu ya juu na kaa mbali na maji yanayotiririka. Kwa uokoaji piga *999* au *112*, "
+			f"au KRCS *{HOTLINE}* _(bure, saa 24)_.",
+			"fire": f"*Moto:* toa kila mtu nje na mkae mbali. Piga *999* au *112* sasa, au KRCS *{HOTLINE}*.",
+			"gbv": "*Ikiwa mtu amedhulumiwa kingono au kupigwa:* piga nambari ya bure ya GBV *1195* (saa 24), au polisi *999*. "
+			"Kwa mtoto, piga Childline *116*. Kufika kituo cha afya ndani ya saa 72 ni muhimu.",
+			"missing": f"*Mtu aliyepotea:* ripoti kwenye kituo cha polisi kilicho karibu au piga *999*. KRCS inaweza kusaidia "
+			f"kutafuta familia kupitia *{HOTLINE}*. Kwa mtoto aliyepotea, piga pia Childline *116*.",
+		},
+	},
+}
+for _lang, _strings in UNDERSTAND.items():
+	T[_lang].update(_strings)

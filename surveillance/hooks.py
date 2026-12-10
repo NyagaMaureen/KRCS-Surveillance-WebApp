@@ -224,7 +224,10 @@ scheduler_events = {
 		"surveillance.transcription.retry_failed", "surveillance.system_admin.check_system",
 		"surveillance.ai_review.check_overdue"],
 	"daily_long": ["surveillance.cbs_feed.daily"],
-	"cron": {"*/5 * * * *": ["surveillance.whatsapp.cbs.retry_due"]},
+	"cron": {
+		"*/5 * * * *": ["surveillance.whatsapp.cbs.retry_due"],
+		"*/15 * * * *": ["surveillance.whatsapp.jobs.voice_incomplete_due", "surveillance.whatsapp.jobs.typed_incomplete_due"],
+	},
 }
 # scheduler_events = {
 # 	"all": [

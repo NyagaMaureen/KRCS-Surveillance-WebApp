@@ -1,0 +1,156 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-10 10:00:00.000000",
+ "description": "6a: the WhatsApp report questions, in order. Built-in questions fill the Case Report field they fill today: their wording, order, required and on/off can change, not the field. Added questions go into the report's notes as Additional information. An empty list means the built-in questions as they are.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "key",
+  "built_in",
+  "enabled",
+  "required",
+  "order",
+  "audience",
+  "column_break_q",
+  "label",
+  "question_en",
+  "question_sw",
+  "choices",
+  "show_if_section",
+  "categories",
+  "signal_types",
+  "diseases",
+  "column_break_show",
+  "sub_counties"
+ ],
+ "fields": [
+  {
+   "fieldname": "key",
+   "fieldtype": "Data",
+   "label": "Key",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "Built-in: the step name (e.g. affected_count). Added: a short name of your own, e.g. animal_kind."
+  },
+  {
+   "fieldname": "built_in",
+   "fieldtype": "Check",
+   "label": "Built-in",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "On",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "required",
+   "fieldtype": "Check",
+   "label": "Required",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "order",
+   "fieldtype": "Int",
+   "label": "Order",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "audience",
+   "fieldtype": "Select",
+   "label": "Asked Of",
+   "options": "Both\nStaff\nCommunity",
+   "default": "Both",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_q",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label (English)",
+   "description": "Added questions: how the answer is labelled in Additional information and on the review screen."
+  },
+  {
+   "fieldname": "question_en",
+   "fieldtype": "Small Text",
+   "label": "Question (English)"
+  },
+  {
+   "fieldname": "question_sw",
+   "fieldtype": "Small Text",
+   "label": "Question (Kiswahili)"
+  },
+  {
+   "fieldname": "choices",
+   "fieldtype": "Small Text",
+   "label": "Choices",
+   "description": "Added questions: one per line, as English | Kiswahili. Empty means a typed answer."
+  },
+  {
+   "fieldname": "show_if_section",
+   "fieldtype": "Section Break",
+   "label": "Show If"
+  },
+  {
+   "fieldname": "categories",
+   "fieldtype": "Small Text",
+   "label": "Categories",
+   "description": "One per line. Empty: any."
+  },
+  {
+   "fieldname": "signal_types",
+   "fieldtype": "Small Text",
+   "label": "Signal Types",
+   "description": "One per line. Empty: any."
+  },
+  {
+   "fieldname": "diseases",
+   "fieldtype": "Small Text",
+   "label": "Suspected Diseases",
+   "description": "One per line. Empty: any."
+  },
+  {
+   "fieldname": "column_break_show",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sub_counties",
+   "fieldtype": "Small Text",
+   "label": "Sub-counties",
+   "description": "One per line. Empty: everywhere."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Surveillance",
+ "name": "WhatsApp Question",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "order",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "key"
+}

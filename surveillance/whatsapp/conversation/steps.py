@@ -19,6 +19,7 @@ from surveillance.whatsapp.conversation.core import (
 	sub_county_label,
 	t,
 )
+from surveillance.whatsapp.conversation import questions
 from surveillance.whatsapp.extract import find_symptoms
 from surveillance.whatsapp.messages import LIMITS, menu, text
 
@@ -92,6 +93,7 @@ def new_draft(s):
 		description=None,
 		extraction=None,
 		followups=[],
+		answers={},  # 6a: added questions, key -> answer (None: skipped)
 	)
 
 
@@ -127,13 +129,13 @@ STEPS = [
 
 # Where "back" goes from each report state: None = the previous step, a name = that state.
 # Review, edit and done handle "back" themselves.
-BACK_TO = {
+BACK_TO = questions.BackTo({
 	**{sid: None for sid, _ in STEPS},
 	"r_symptoms_more": "r_symptoms",
 	"r_place_gps": "r_place",
 	"r_place_name": "r_place",
 	"r_onset_date": "r_onset",
-}
+})
 
 
 def step_back(s, ctx):
@@ -152,7 +154,7 @@ def step_back(s, ctx):
 def active_steps(s, ctx, editable=False):
 	"""The steps that apply, in order. `editable` keeps the region and sub-county a pin gave, for Edit."""
 	cat = ctx.data.catalog()
-	steps = [sid for sid, when in STEPS if not when or when(s, ctx, cat)]
+	steps = questions.arrange(s, ctx, [sid for sid, when in STEPS if not when or when(s, ctx, cat)])
 	if area_locked(s):
 		steps = [sid for sid in steps if sid not in ("r_region", "r_subcounty")]
 	if not s.staff:
@@ -349,12 +351,30 @@ def step_name(s, sid):
 		"r_place": f["place"],
 		"r_extra": f["extra"],
 	}
+	if sid.startswith(questions.PREFIX):
+		return sid[len(questions.PREFIX) :].replace("_", " ").capitalize()
 	return names.get(sid, sid)
 
 
+# The draft field each step fills, where a voice note can answer the step (voice.py).
+STEP_FIELD = {
+	"r_name": "reporter_name",
+	"r_category": "category",
+	"r_signal": "signal_type",
+	"r_symptoms": "symptoms",
+	"r_count": "affected_count",
+	"r_age": "age_group",
+	"r_exposure": "animal_exposure",
+	"r_deaths": "deaths_count",
+	"r_onset": "onset_date",
+}
+
+
 def missing_steps(s, ctx):
-	"""Required by Case Report (or by the web form, for sub-county)."""
+	"""Required by Case Report (or by the web form, for sub-county). A step answered by a voice note that is still
+	being read is not missing yet (voice.py)."""
 	d = s.draft
+	waiting = {sid for sid, field in STEP_FIELD.items() if (d.voiced or {}).get(field) == "pending"}
 	filled = {
 		"r_name": d.reporter_name,
 		"r_category": d.category,
@@ -367,7 +387,20 @@ def missing_steps(s, ctx):
 		"r_subcounty": d.sub_county,
 		"r_place": not place_missing(s, ctx),
 	}
-	return [sid for sid in active_steps(s, ctx) if sid in filled and not filled[sid]]
+	required = set(filled)
+	filled.update(r_age=d.age_group, r_exposure=d.animal_exposure)  # optional unless the desk makes them required (6a)
+	steps = active_steps(s, ctx)
+	added = questions.missing_added(s, ctx, steps)
+	out = []
+	for sid in steps:
+		if sid in waiting:
+			continue
+		need = questions.required_override(ctx, sid)
+		if sid in filled and not filled[sid] and (sid in required if need is None else need):
+			out.append(sid)
+		elif sid in added:
+			out.append(sid)
+	return out
 
 
 def deaths_needed(s):
@@ -384,3 +417,20 @@ def deaths_needed(s):
 
 def first_missing(s, ctx):
 	return next(iter(missing_steps(s, ctx)), "r_review")
+
+
+def progress(s, ctx, sid=None):
+	"""(answered, total) for the report step `sid`, by default where the report is (also while it is paused), or None
+	outside the steps. Step by step: the steps before this one, of those that apply. Free text: the follow-up
+	questions already answered, of those asked plus those still missing, as step_no numbers them."""
+	sid = sid or (s.resume_state if s.state == "resume" else s.state)
+	if not s.draft or sid not in BACK_TO:
+		return None
+	base = BACK_TO[sid] or sid
+	if s.draft.free:
+		missing = missing_steps(s, ctx)
+		asked = list(s.draft.followups or [])
+		total = len(asked) + sum(1 for m in missing if m not in asked)
+		return (sum(1 for q in asked if q not in missing), total) if total else None
+	steps = active_steps(s, ctx)
+	return (steps.index(base), len(steps)) if base in steps else None

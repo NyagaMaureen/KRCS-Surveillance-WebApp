@@ -290,7 +290,7 @@ class Harness:
 		self.test = test
 		self.clock = START
 		self.data = data or FakeData(now=lambda: self.clock)
-		self.submitted, self.escalated = [], []
+		self.submitted, self.escalated, self.transcripts = [], [], []
 		self.ctx = SimpleNamespace(
 			data=self.data,
 			settings=AttrDict(idle_minutes=15, welcome_image_url=None),
@@ -298,7 +298,9 @@ class Harness:
 			knowledge=knowledge,
 			chatbot=chatbot,
 			extractor=extractor,
-			on_submit=lambda report, session, media, extraction=None: self.submitted.append((report, media)),
+			on_submit=lambda report, session, media, extraction=None, transcript=None: (
+				self.submitted.append((report, media)), self.transcripts.append(transcript)
+			),
 			on_escalate=lambda **e: self.escalated.append(e),
 			log_error=_reraise,
 		)
@@ -398,9 +400,11 @@ def start(h, lang="English", guided=True):
 	"""Welcome -> Community member -> language -> describe it, or tap "Step by step" (guided) for the questions
 	one at a time; or Welcome -> KRCS Staff / CHP."""
 	h.say("hi")
+	if lang == "staff":  # a staff number goes straight to the staff menu
+		h.test.assertIn("Identity verified", h.bodies())
+		h.test.assertEqual(h.s.state, "menu")
+		return
 	h.test.assertIn("Welcome to Kenya Red Cross Society", h.bodies())
-	if lang == "staff":
-		return h.tap("KRCS Staff")
 	h.tap("Community member")
 	h.test.assertIn("choose your preferred language", h.bodies())
 	h.tap(lang)
@@ -639,7 +643,9 @@ class TestConversation(FrappeTestCase):
 
 	def test_unknown_number_cannot_use_staff_portal(self):
 		h = Harness(self, PUBLIC)
-		start(h, "staff")
+		h.say("hi")
+		self.assertNotIn("staff", h.s.shown)  # no staff button: staff numbers are recognised
+		h.say("staff")  # typing it explains how to link the number
 		self.assertRegex(h.bodies(), r"\+254 799 000 000[\s\S]*not linked to an active KRCS staff account")
 		h.tap("Community member")
 		h.tap("English")
@@ -824,10 +830,16 @@ class TestConversation(FrappeTestCase):
 		)
 		h.tap("Continue")
 		self.assertEqual(h.s.state, "r_symptoms")
-		h.say("menu")  # not idle: the plain reminder, not "Session paused"
-		self.assertIn("unfinished report", h.bodies())
+		h.say("menu")  # not idle: a short reminder and the same question, not a pause
+		self.assertIn("middle of a report (5 of 12 questions answered)", h.bodies())
 		self.assertNotIn("Session paused", h.bodies())
+		self.assertEqual(h.s.state, "r_symptoms")
+		h.say("menu")  # twice in a row: paused, with how far the report got on the button
+		self.assertIn("unfinished report", h.bodies())
+		self.assertEqual([o["title"] for o in h.options()], ["Continue (5 of 12)", "Start over"])
 		h.tap("Continue")
+		h.say("hi")  # once more after another message: the reminder again
+		self.assertEqual(h.s.state, "r_symptoms")
 		h.advance(20 * 60)
 		h.say("hi")  # idle, even though "hi" is a keyword
 		self.assertIn("Session paused", h.bodies())
@@ -837,6 +849,15 @@ class TestConversation(FrappeTestCase):
 		self.assertIn("Report discarded", h.bodies())
 		self.assertIsNone(h.s.draft)
 		self.assertEqual(h.s.state, "welcome")
+
+	def test_hi_in_a_community_report_repeats_the_question(self):
+		for lang, word, expected in (("English", "hi", "middle of a report"), ("Kiswahili", "habari", "katikati ya kuandika")):
+			h = Harness(self, PUBLIC)
+			start(h, lang)
+			state = h.s.state
+			h.say(word)
+			self.assertEqual(h.s.state, state)
+			self.assertIn(expected, h.bodies())
 
 	def test_gps_pin_acknowledged_and_skip(self):
 		h = Harness(self, PUBLIC)
@@ -988,8 +1009,14 @@ class TestConversation(FrappeTestCase):
 		h = Harness(self, PUBLIC)
 		h.ctx.settings.welcome_image_url = "https://example.org/krcs-logo.png"
 		h.say("hi")
-		self.assertEqual([m["kind"] for m in h.last], ["image", "list"])
+		self.assertEqual([m["kind"] for m in h.last], ["image", "buttons"])
 		self.assertEqual(h.last[0]["link"], "https://example.org/krcs-logo.png")
+		h.say("hi")
+		self.assertEqual([m["kind"] for m in h.last], ["buttons"])
+		h = Harness(self, STAFF)  # staff get it once too, ahead of the staff menu
+		h.ctx.settings.welcome_image_url = "https://example.org/krcs-logo.png"
+		h.say("hi")
+		self.assertEqual([m["kind"] for m in h.last], ["image", "list"])
 		h.say("hi")
 		self.assertEqual([m["kind"] for m in h.last], ["list"])
 
@@ -998,7 +1025,6 @@ class TestConversation(FrappeTestCase):
 		seen = []
 		for step in (
 			lambda: h.say("hi"),
-			lambda: h.tap("KRCS Staff"),
 			lambda: h.tap("Submit health report"),
 			lambda: h.tap("Dadaab"),
 			lambda: h.say("help"),
@@ -1015,9 +1041,12 @@ class TestConversation(FrappeTestCase):
 		h = Harness(self, PUBLIC, data=data)
 		logged = []
 		h.ctx.log_error = logged.append
-		start(h, "staff")
+		h.say("hi")  # the lookup on first contact fails quietly: the community welcome, and an Error Log
+		self.assertIn("Welcome to Kenya Red Cross Society", h.bodies())
+		self.assertEqual(logged, ["WhatsApp staff check failed"])
+		h.say("staff")  # asking for the staff portal outright still fails visibly
 		self.assertIn("something went wrong", h.bodies())
-		self.assertEqual(logged, ["WhatsApp conversation failed"])
+		self.assertEqual(logged, ["WhatsApp staff check failed", "WhatsApp conversation failed"])
 
 	def test_failed_save_keeps_draft(self):
 		data = FakeData()
@@ -1047,10 +1076,10 @@ class TestConversation(FrappeTestCase):
 
 	def test_no_ask_without_the_knowledge_base(self):
 		h = Harness(self, STAFF, chatbot=FakeChatbot())
-		h.say("hi")
-		self.assertNotIn("ask", h.s.shown)
-		h.tap("KRCS Staff")
-		self.assertNotIn("ask", h.s.shown)
+		for phone in (PUBLIC, STAFF):
+			h = Harness(self, phone, chatbot=FakeChatbot())
+			h.say("hi")
+			self.assertNotIn("ask", h.s.shown)
 
 	def test_emergency_in_a_sentence_shows_the_emergency_numbers(self):
 		for phone in (PUBLIC, STAFF):
@@ -1065,7 +1094,6 @@ class TestConversation(FrappeTestCase):
 					self.assertEqual(kb.calls, [])
 		h = Harness(self, STAFF, knowledge=FakeKnowledge())
 		h.say("hi")
-		h.tap("KRCS Staff")
 		h.say("Kuna dharura hapa")
 		self.assertEqual(h.s.state, "help")
 
@@ -1199,34 +1227,35 @@ class TestConversation(FrappeTestCase):
 		self.assertFalse(h.s.draft.free)  # staff in the portal keep the guided steps
 		self.assertIsNone(h.s.seed)
 
-	def test_report_button_keeps_the_message_for_a_staff_number_outside_the_portal(self):
+	def test_a_report_typed_in_the_staff_menu_offers_the_staff_steps(self):
 		h = Harness(self, STAFF, knowledge=FakeKnowledge(), chatbot=FakeChatbot())
 		h.say("hi")
 		h.say("5 people have unexplained bleeding and fever")
 		self.assertIn("send it as a report", h.bodies())
 		h.tap("Submit health report")
-		self.assertEqual(h.s.draft.description, "5 people have unexplained bleeding and fever")
-		self.assertEqual(h.s.draft.affected_count, 5)
-		self.assertTrue(h.s.draft.symptoms)
-		self.assertNotEqual(h.s.state, "r_describe")
-		self.assertIn("From your message I noted:", h.bodies())
+		self.assertEqual(h.s.mode, "staff")
+		self.assertTrue(h.s.staff)
+		self.assertEqual(h.s.state, "r_region")
 
 	def test_staff_number_that_chose_community_goes_straight_into_the_report(self):
 		h = Harness(self, STAFF, knowledge=FakeKnowledge(), chatbot=FakeChatbot())
 		h.say("hi")
-		h.s.mode = "community"
-		h.s.lang = "en"
+		h.tap("Report as community")
+		self.assertEqual(h.s.state, "r_describe")
+		self.assertIsNone(h.s.staff)
 		h.say("5 people have unexplained bleeding and fever")
 		self.assertNotIn("send it as a report", h.bodies())
 		self.assertEqual(h.s.draft.description, "5 people have unexplained bleeding and fever")
+		h.say("cancel")  # back to the staff menu afterwards
+		self.assertEqual(h.s.state, "menu")
+		self.assertEqual(h.s.mode, "staff")
 
 	def test_leaving_the_report_offer_does_not_carry_the_message_into_a_later_report(self):
 		h = Harness(self, STAFF, knowledge=FakeKnowledge(), chatbot=FakeChatbot())
 		h.say("hi")
 		h.say("5 people have unexplained bleeding and fever")
 		h.tap("Main menu")
-		h.tap("Community member")
-		h.tap("English")
+		h.tap("Report as community")
 		self.assertEqual(h.s.state, "r_describe")
 		self.assertIsNone(h.s.draft.description)
 
@@ -1432,12 +1461,14 @@ class TestRouting(FrappeTestCase):
 		self.assertIsNone(h.s.draft.reporter_name)
 
 	def test_a_report_typed_during_a_report_asks_whether_it_belongs_to_it(self):
-		h, kb = self.staff_at("r_category")
+		h, kb = self.staff_at("r_count")
+		h.say("1")
+		self.assertEqual(h.s.state, "r_age")
 		h.say("5 people have unexplained bleeding and fever")
 		self.assertEqual(h.s.state, "r_add_or_new")
 		self.assertIn("part of the report you are writing, or a new one", h.bodies())
 		h.tap("Add to this report")
-		self.assertEqual(h.s.state, "r_category")
+		self.assertEqual(h.s.state, "r_age")
 		self.assertIn("5 people have unexplained bleeding and fever", h.s.draft.notes)
 
 		h.say("5 people have unexplained bleeding and fever")
@@ -1445,9 +1476,11 @@ class TestRouting(FrappeTestCase):
 		self.assertNotIn("5 people have unexplained bleeding and fever", h.s.draft.notes)
 		self.assertEqual(h.s.state, "r_region")  # staff: the guided steps again
 
+		# The new report has no event in it yet: the same words fill it in (4j), and the region is still asked.
 		h.say("5 people have unexplained bleeding and fever")
-		h.tap("Continue my report")
 		self.assertEqual(h.s.state, "r_region")
+		self.assertIn("Noted:", h.bodies())
+		self.assertEqual(h.s.draft.affected_count, 5)
 		self.assertEqual(kb.calls, [])
 
 	def test_a_report_typed_on_the_help_screen_starts_one(self):
@@ -1470,10 +1503,12 @@ class TestRouting(FrappeTestCase):
 
 	def test_anything_else_is_still_not_understood(self):
 		h, kb = self.staff_at("r_category")
-		for value in ("blue banana", "ok thanks"):
-			h.say(value)
-			self.assertIn("didn't understand", h.bodies())
-			self.assertEqual(h.s.state, "r_category")
+		h.say("blue banana")
+		self.assertIn("didn't understand", h.bodies())
+		self.assertEqual(h.s.state, "r_category")
+		h.say("ok thanks")  # 4d: thanks is not "didn't understand"; the question is asked again
+		self.assertIn("Your report is not sent yet", h.bodies())
+		self.assertEqual(h.s.state, "r_category")
 		self.assertEqual(kb.calls, [])
 
 
@@ -1786,15 +1821,54 @@ class TestFreeText(FrappeTestCase):
 			self.assertIsNone(h.s.staff)
 			self.assertEqual(len(bot.calls), asked)
 
-	def test_a_draft_does_not_survive_the_account_being_deactivated(self):
+	def test_a_draft_is_kept_but_not_resumed_while_the_account_cannot_be_confirmed(self):
 		h = Harness(self, STAFF)
 		start(h, "staff")
 		h.tap("Report")
 		self.assertTrue(h.s.draft)
 		with patch.dict(DEMO_STAFF, clear=True):
 			h.say("hello")
+			self.assertEqual(h.s.state, "staff_check")
+			self.assertIn("couldn't confirm your staff account", h.bodies())
+			self.assertIsNone(h.s.staff)  # no staff roles while it is unconfirmed (SRS R62)
+			self.assertTrue(h.s.draft)
+			h.say("hi")  # not the welcome screen: the check again
+			self.assertEqual(h.s.state, "staff_check")
+			self.assertIn("still can't be confirmed", h.bodies())
+			h.tap("Discard report")
 		self.assertIsNone(h.s.draft)
 		self.assertEqual(h.s.state, "not_staff")
+
+	def test_a_staff_lookup_that_fails_briefly_keeps_the_draft_and_carries_on(self):
+		h = Harness(self, STAFF)
+		logged = []
+		h.ctx.log_error = logged.append
+		start(h, "staff")
+		h.tap("Report")
+		state = h.s.state
+		real = h.ctx.data.find_staff
+		h.ctx.data.find_staff = lambda phone: 1 / 0
+		h.say("hello")
+		self.assertEqual(h.s.state, "staff_check")
+		self.assertNotIn("something went wrong", h.bodies())
+		self.assertEqual(logged, ["WhatsApp staff check failed"])
+		h.ctx.data.find_staff = real
+		h.tap("Try again")
+		self.assertIn("account is confirmed", h.bodies())
+		self.assertEqual(h.s.state, state)
+		self.assertEqual(h.s.staff.user, "ahmed.abdi@krcs.test")
+		self.assertEqual(h.s.mode, "staff")
+
+	def test_a_draft_does_not_pass_to_another_account_on_the_same_number(self):
+		h = Harness(self, STAFF)
+		start(h, "staff")
+		h.tap("Report")
+		other = {**DEMO_STAFF[STAFF], "user": "new.person@krcs.test", "full_name": "New Person"}
+		with patch.dict(DEMO_STAFF, {STAFF: other}):
+			h.say("hello")
+		self.assertIsNone(h.s.draft)
+		self.assertEqual(h.s.staff.user, "new.person@krcs.test")
+		self.assertEqual(h.s.state, "menu")
 
 	def test_a_number_given_to_another_user_starts_again_as_them(self):
 		h = Harness(self, STAFF)
@@ -1973,8 +2047,6 @@ class TestPrivacy(FrappeTestCase):
 			if lang == "Kiswahili":
 				h.s.lang = "sw"
 			h.say("hi")
-			if phone == STAFF:
-				h.tap("KRCS Staff")
 			menu_state = h.s.state
 			h.tap(label)
 			self.assertEqual(h.s.state, "privacy")
@@ -2064,58 +2136,295 @@ class TestVoiceAndSafety(FrappeTestCase):
 
 	VOICE = {"type": "media", "kind": "audio", "media_id": "v1", "mime_type": "audio/ogg", "voice": True}
 
-	def harness(self, words=None, error=None):
-		extractor = FakeExtractor({"symptoms": (["sym-4"], 0.9), "affected_count": (5, 0.9)})
-		h = Harness(self, PUBLIC, extractor=extractor)
-		h.heard = []
-
-		def transcribe(inp):
-			h.heard.append(inp["media_id"])
-			if error:
-				raise error
-			return words
-
-		h.ctx.transcribe = transcribe
+	def harness(self, phone=PUBLIC, fields=None, **kw):
+		"""Voice notes go to ctx.queue_transcription; their words come back later as a "transcript" message."""
+		extractor = FakeExtractor(fields if fields is not None else {"symptoms": (["sym-4"], 0.9), "affected_count": (5, 0.9)})
+		h = Harness(self, phone, extractor=extractor, **kw)
+		h.queued, h.alerts = [], []
+		h.ctx.queue_transcription = lambda **q: h.queued.append(q)
+		h.ctx.on_voice_alert = lambda **a: h.alerts.append(a)
 		return h
 
-	def test_a_voice_note_is_read_as_the_report_and_kept_on_it(self):
-		h = self.harness("Watoto watano wanaharisha tangu jana")
-		start(h, "Kiswahili", guided=False)
-		h.send(self.VOICE)
-		self.assertEqual(h.heard, ["v1"])  # no language: the service detects it
-		self.assertIn("Watoto watano wanaharisha", h.last[0]["body"])  # shown back first
-		self.assertEqual(h.s.draft.description, "Watoto watano wanaharisha tangu jana")
-		self.assertEqual(h.s.draft.symptoms, ["sym-4"])
-		self.assertEqual(h.s.draft.affected_count, 5)
-		self.assertTrue(h.s.draft.transcribed)
-		self.assertEqual(len(h.s.draft.media), 1)
-		self.assertEqual(h.s.draft.media[0]["transcript"], "Watoto watano wanaharisha tangu jana")  # saved on its row
-		self.assertEqual(h.ctx.extractor.calls[0]["text"], "Watoto watano wanaharisha tangu jana")
+	def voice(self, h, mid="v1"):
+		return h.send({**self.VOICE, "media_id": mid})
 
-	def test_the_language_heard_is_kept_with_the_words(self):
-		h = self.harness({"text": "Watoto watano wanaharisha", "language": "sw"})
+	def heard(self, h, words, mid="v1", language=None):
+		return h.send({"type": "transcript", "media_id": mid, "text": words, "language": language})
+
+	def test_a_voice_note_is_saved_and_answered_at_once_while_it_is_read_in_the_background(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		self.assertEqual([q["note"]["media_id"] for q in h.queued], ["v1"])  # not read here, inside the lock
+		self.assertIn("Got your voice note, and it's saved", h.last[0]["body"])
+		self.assertEqual([o["title"] for o in h.options()], ["Type it instead"])
+		self.assertEqual(h.last[-1]["kind"], "location_request")  # 3e: only the pin is asked for meanwhile
+		self.assertEqual(h.s.state, "r_voice_wait")
+		self.assertTrue(h.s.draft.media[0]["awaiting"])
+
+	def test_the_transcript_on_the_same_step_is_read_as_typed_words(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		h.send({"type": "location", "lat": -1.29, "lng": 36.82, "name": None, "address": None})
+		self.assertIn("Location saved", h.bodies())
+		self.heard(h, "Watoto watano wanaharisha tangu jana", language="sw")
+		self.assertIn("Watoto watano wanaharisha", h.last[0]["body"])  # shown back first, no "About your voice note"
+		self.assertNotIn("About your voice note", h.bodies())
+		d = h.s.draft
+		self.assertEqual((d.description, d.symptoms, d.affected_count), ("Watoto watano wanaharisha tangu jana", ["sym-4"], 5))
+		self.assertTrue(d.transcribed)
+		m = d.media[0]
+		self.assertEqual((m["transcript"], m["transcript_language"], m["awaiting"]), ("Watoto watano wanaharisha tangu jana", "sw", False))
+		self.assertEqual(d.latitude, -1.29)  # the pin is kept
+
+	def test_a_failed_transcript_asks_for_typing_and_keeps_the_voice_note(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		h.send({"type": "transcript", "media_id": "v1", "failed": True})
+		self.assertIn("couldn't turn your voice note into text", h.bodies())
+		self.assertEqual(h.s.state, "r_describe")
+		self.assertEqual(len(h.s.draft.media), 1)
+		self.assertFalse(h.s.draft.media[0].get("transcript"))
+
+	def test_without_the_speech_service_a_voice_note_is_only_attached(self):
+		h = Harness(self, PUBLIC)
 		start(h, guided=False)
 		h.send(self.VOICE)
-		self.assertEqual(h.s.draft.description, "Watoto watano wanaharisha")
-		m = h.s.draft.media[0]
-		self.assertEqual((m["transcript"], m["transcript_language"]), ("Watoto watano wanaharisha", "sw"))
-
-	def test_an_unusable_or_failed_transcript_asks_for_typing(self):
-		for words, error in ((None, None), ("", None), ("a", None), (None, ConnectionError("down"))):
-			h = self.harness(words, error)
-			h.ctx.log_error = lambda title: None
-			start(h, guided=False)
-			h.send(self.VOICE)
-			self.assertRegex(h.bodies(), r"could not be read automatically")
-			self.assertEqual(h.s.state, "r_describe")
-			self.assertEqual(len(h.s.draft.media), 1)
-			self.assertFalse(h.s.draft.media[0].get("transcript"))  # left for the background transcription
+		self.assertRegex(h.bodies(), r"could not be read automatically")
+		self.assertEqual((h.s.state, len(h.s.draft.media)), ("r_describe", 1))
 
 	def test_a_photo_is_not_sent_for_transcription(self):
-		h = self.harness("words")
+		h = self.harness()
 		start(h, guided=False)
 		h.send({"type": "media", "kind": "image", "media_id": "p1", "mime_type": "image/jpeg"})
-		self.assertEqual(h.heard, [])
+		self.assertEqual(h.queued, [])
+
+	def test_words_typed_while_waiting_are_read_with_the_transcript(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		h.say("Also two goats died")
+		self.assertIn("I'll read it together with your voice note", h.bodies())
+		self.heard(h, "Children have diarrhoea since yesterday")
+		self.assertEqual(h.ctx.extractor.calls[-1]["text"], "Children have diarrhoea since yesterday\nAlso two goats died")
+
+	def test_type_it_instead_uses_the_typed_words_and_only_keeps_the_transcript(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		h.tap("Type it instead")
+		self.assertEqual(h.s.state, "r_describe")
+		h.say("Five children have diarrhoea")
+		self.assertEqual(h.s.draft.description, "Five children have diarrhoea")
+		calls = len(h.ctx.extractor.calls)
+		self.assertEqual(self.heard(h, "Watoto watano wanaharisha"), [])  # nothing said, nothing extracted
+		self.assertEqual(len(h.ctx.extractor.calls), calls)
+		self.assertEqual(h.s.draft.media[0]["transcript"], "Watoto watano wanaharisha")
+
+	def test_several_voice_notes_are_read_together_in_order(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h, "v1")
+		self.voice(h, "v2")
+		self.assertIn("Got this one too", h.bodies())
+		self.assertEqual(len(h.queued), 2)
+		self.assertEqual(self.heard(h, "and they are vomiting", mid="v2"), [])  # waits for the first
+		self.heard(h, "Five children have diarrhoea", mid="v1")
+		self.assertEqual(h.s.draft.description, "Five children have diarrhoea and they are vomiting")
+
+	def test_a_short_transcript_is_read_back_first(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		self.heard(h, "diarrhoea")
+		self.assertEqual(h.s.state, "voice_check")
+		self.assertIn('I heard: "diarrhoea". Is that right?', h.bodies())
+		h.tap("Yes")
+		self.assertEqual(h.s.draft.description, "diarrhoea")
+		h2 = self.harness()
+		start(h2, guided=False)
+		self.voice(h2)
+		self.heard(h2, "diarrhoea")
+		h2.tap("Type it instead")
+		self.assertEqual(h2.s.state, "r_describe")
+
+	def test_relative_dates_count_from_when_the_voice_note_was_sent(self):
+		h = self.harness()
+		start(h, guided=False)
+		h.ctx.message_at = START - 2 * 24 * 3600  # delivered two days late
+		self.voice(h)
+		h.ctx.message_at = None
+		self.heard(h, "Children have diarrhoea since yesterday")
+		self.assertEqual(h.ctx.extractor.calls[-1]["today"], nairobi_date(START - 2 * 24 * 3600))
+
+	def test_still_working_at_two_minutes_and_type_or_send_at_five(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		active = h.s.last_active
+		h.send({"type": "voice_tick", "media_id": "v1", "stage": "slow"})
+		self.assertEqual(h.bodies(), "Still working on your voice note, almost there.")
+		self.assertEqual(h.send({"type": "voice_tick", "media_id": "v1", "stage": "slow"}), [])  # once
+		h.send({"type": "voice_tick", "media_id": "v1", "stage": "late"})
+		self.assertEqual([o["title"] for o in h.options()], ["Type it", "Send as is"])
+		self.assertEqual(h.s.last_active, active)  # not the person writing
+		h.tap("Send as is")
+		h.tap("No person in them")  # the attachments question still comes first
+		report = h.data.reports[-1]
+		self.assertTrue(report["incomplete"])
+		self.assertIn("Awaiting transcription", report["extraction_details"])
+		self.assertEqual(h.submitted[-1][1][0]["media_id"], "v1")  # the voice note goes with it
+		self.assertEqual(self.heard(h, "Five children have diarrhoea"), [])  # sent already: nothing more to say
+
+	def test_a_tick_after_the_transcript_is_ignored(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		self.heard(h, "Five children have diarrhoea")
+		self.assertEqual(h.send({"type": "voice_tick", "media_id": "v1", "stage": "late"}), [])
+
+	def test_review_waits_for_a_voice_note_still_being_read(self):
+		h = self.harness(STAFF, fields={"affected_count": (30, 0.9)})
+		self.staff_to_count(h)
+		self.voice(h)
+		h.say("4")
+		h.tap("Specific date")
+		h.say("10/10/2026")
+		h.tap("Proceed to review")  # the voice note is attached
+		self.assertIn("Number affected:* — _(voice note, being read)_", h.bodies())
+		h.tap("Confirm & submit")
+		self.assertIn("still being turned into text", h.bodies())
+		self.assertEqual(h.data.reports, [])
+
+	def staff_to_count(self, h):
+		start(h, "staff")
+		h.tap("Submit health report")
+		h.tap("Kalobeyei")
+		h.tap("Lokichogio")
+		h.tap("Skip")
+		h.tap("Animal disease")
+		h.tap("Suspected Outbreak")
+		h.tap("Unexplained Bleeding")
+		h.tap("Continue")
+		self.assertEqual(h.s.state, "r_count")
+
+	def test_a_staff_step_answered_by_voice_moves_on_and_is_filled_in_later(self):
+		h = self.harness(STAFF, fields={"affected_count": (30, 0.9)})
+		self.staff_to_count(h)
+		self.voice(h)
+		self.assertIn("I'll fill in this answer", h.last[0]["body"])
+		self.assertEqual(h.s.state, "r_deaths")  # 3f: on to the next step
+		h.say("4")
+		h.tap("Specific date")
+		h.say("10/10/2026")
+		h.tap("Proceed to review")  # the voice note is attached
+		self.heard(h, "About thirty cattle are sick")
+		self.assertRegex(h.last[0]["body"], r"^\*About your voice note at \d\d:\d\d:\*$")  # 3o
+		self.assertIn("From your voice note I added: 30 people affected.", h.bodies())
+		self.assertIn("Number affected:* 30 _(from voice note)_", h.bodies())
+		self.assertEqual(h.s.state, "r_review")
+		h.tap("Confirm & submit")
+		h.tap("No person in them")
+		self.assertEqual(h.data.reports[-1]["affected_count"], 30)
+		self.assertFalse(h.data.reports[-1]["incomplete"])
+
+	def test_a_clear_disagreement_with_a_typed_answer_is_asked_once(self):
+		h = self.harness(STAFF, fields={"deaths_count": (2, 0.9), "affected_count": (12, 0.9)})
+		self.staff_to_count(h)
+		h.say("30")
+		self.voice(h)  # answers the deaths question
+		self.assertEqual(h.s.state, "r_onset")
+		self.heard(h, "Two died and twelve are sick")
+		self.assertIn("From your voice note I added: 2 deaths.", h.bodies())
+		self.assertIn("Your voice note says 12 people affected. Use that?", h.bodies())
+		self.assertEqual([o["title"] for o in h.options()], ["Yes", "Keep 30"])
+		h.tap("Keep 30")
+		self.assertEqual((h.s.draft.affected_count, h.s.draft.deaths_count, h.s.state), (30, 2, "r_onset"))
+		h2 = self.harness(STAFF, fields={"deaths_count": (2, 0.9), "affected_count": (12, 0.9)})
+		self.staff_to_count(h2)
+		h2.say("30")
+		self.voice(h2)
+		self.heard(h2, "Two died and twelve are sick")
+		h2.tap("Yes")
+		self.assertEqual((h2.s.draft.affected_count, h2.s.state), (12, "r_onset"))
+
+	def test_a_matching_or_vague_voice_note_keeps_the_typed_answer_without_asking(self):
+		for count in ((30, 0.9), (12, 0.5)):  # the same; not sure enough to fill anything
+			h = self.harness(STAFF, fields={"deaths_count": (2, 0.9), "affected_count": count})
+			self.staff_to_count(h)
+			h.say("30")
+			self.voice(h)
+			self.heard(h, "Two died and some are sick")
+			self.assertNotIn("Use that?", h.bodies())
+			self.assertEqual((h.s.draft.affected_count, h.s.state), (30, "r_onset"))
+
+	def test_a_voice_note_after_the_conversation_moved_on_is_merged_and_named(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		h.tap("Type it instead")
+		h.say("Children are sick")  # the description; the follow-up questions start
+		h.s.voice.notes[0].typed = False  # as if they had typed without tapping the button
+		h.s.voice.notes[0].kind, h.s.voice.notes[0].step = "describe", "r_describe"
+		state = h.s.state
+		h.ctx.extractor.fields = {"affected_count": (7, 0.9), "deaths_count": (2, 0.9)}
+		self.heard(h, "Seven children have diarrhoea and two died")
+		self.assertIn("About your voice note at", h.bodies())
+		self.assertIn("From your voice note I added: 2 deaths.", h.bodies())  # the typed count of 5 stays
+		self.assertEqual((h.s.draft.affected_count, h.s.draft.deaths_count), (5, 2))
+		self.assertNotEqual(state, "r_voice_wait")
+
+	def test_danger_signs_in_a_voice_note_alert_the_desk_at_once(self):
+		h = self.harness(fields={"symptoms": (["sym-4"], 0.9), "deaths_count": (2, 0.9)})
+		h.ctx.extractor.extra = {"danger_signs": ["convulsions"]}
+		start(h, guided=False)
+		self.voice(h)
+		self.heard(h, "Two children died and one has convulsions")
+		self.assertEqual(len(h.alerts), 1)
+		self.assertEqual((h.alerts[0]["danger_signs"], h.alerts[0]["deaths"]), (["convulsions"], 2))
+		self.assertEqual(h.data.reports, [])  # before the report is finished
+
+	def test_a_question_sent_by_voice_is_answered_when_it_is_read(self):
+		kb = FakeKnowledge()
+		h = self.harness(STAFF, knowledge=kb)
+		start(h, "staff")
+		h.tap("Ask a question")
+		self.voice(h)
+		self.assertIn("I'll answer as soon as it's done", h.bodies())
+		self.assertEqual(kb.calls, [])
+		self.heard(h, "What should I do if I suspect cholera?")
+		self.assertEqual(kb.calls[-1]["question"], "What should I do if I suspect cholera?")
+		self.assertIn("[sample approved content]", h.bodies())
+
+	def test_a_voice_note_before_the_privacy_notice_is_read_only_after_agreeing(self):
+		h = self.harness()
+		h.s.privacy_version = None
+		start_state = h.s.state
+		h.send(self.VOICE)
+		self.assertEqual(h.queued, [])  # 3d: held with the notice, nothing sent to the speech service
+		self.assertEqual(h.s.state, "privacy_lang")
+		self.assertEqual(start_state, "welcome")
+		h.tap("English")
+		h.tap("agree")
+		self.assertEqual([q["note"]["media_id"] for q in h.queued], ["v1"])  # read once they agreed
+		self.assertEqual((h.s.state, h.s.mode), ("r_voice_wait", "community"))
+		self.assertIn("Got your voice note, and it's saved", h.bodies())
+
+	def test_an_abandoned_report_is_sent_as_incomplete_only_when_turned_on(self):
+		h = self.harness()
+		start(h, guided=False)
+		self.voice(h)
+		self.heard(h, "Five children have diarrhoea")
+		self.assertTrue(h.s.draft.followups)
+		self.assertEqual(h.send({"type": "voice_abandon", "hours": 0}), [])  # off: KRCS decides
+		self.assertEqual(h.send({"type": "voice_abandon", "hours": 3}), [])  # not long enough yet
+		h.advance(3 * 3600)
+		h.send({"type": "voice_abandon", "hours": 3})
+		report = h.data.reports[-1]
+		self.assertTrue(report["incomplete"])
+		self.assertIn("Incomplete: the follow-up questions", report["extraction_details"])
 
 	def test_a_report_that_demands_a_diagnosis_goes_on_without_one(self):
 		h = Harness(
@@ -2140,3 +2449,419 @@ class TestVoiceAndSafety(FrappeTestCase):
 		h.say("A man has diarrhoea")
 		self.assertNotIn("sex", h.s.draft.extraction.filled)
 		self.assertIsNone(h.s.draft.sex)
+
+
+class TestFirstContactAndEmoji(FrappeTestCase):
+	"""Step 2: staff recognised on first contact; reactions, emoji and loosely typed counts."""
+
+	def test_a_staff_number_goes_straight_to_the_staff_menu_after_the_privacy_notice(self):
+		h = Harness(self, STAFF)
+		h.s.privacy_version = None
+		h.say("hi")
+		self.assertEqual(h.s.state, "privacy_lang")
+		h.tap("Kiswahili")
+		h.say("nakubali")
+		self.assertEqual(h.s.state, "menu")
+		self.assertEqual(h.s.mode, "staff")
+		self.assertIn("Ahmed Abdi", h.bodies())
+		self.assertIn("Ripoti kama mwanajamii", [o["title"] for o in h.options()])
+
+	def test_a_community_number_gets_the_welcome_without_a_staff_choice(self):
+		h = Harness(self, PUBLIC)
+		h.say("hi")
+		self.assertEqual(h.s.state, "welcome")
+		self.assertEqual([o["title"] for o in h.options()], ["Community member", "Help & hotlines", "Privacy policy"])
+
+	def test_staff_report_as_a_community_member_and_come_back_to_the_staff_menu(self):
+		h = Harness(self, STAFF)
+		h.say("hi")
+		h.tap("Report as community")
+		self.assertEqual((h.s.state, h.s.mode, h.s.staff), ("r_describe", "community", None))
+		h.say("menu")
+		h.say("menu")  # pauses the report
+		h.tap("Start over")
+		self.assertEqual(h.s.state, "menu")
+		self.assertTrue(h.s.staff)
+
+	def test_reactions_are_ignored(self):
+		h = Harness(self, PUBLIC)
+		start(h)
+		state = h.s.state
+		self.assertEqual(h.send({"type": "reaction", "emoji": "👍"}), [])
+		self.assertEqual(h.s.state, state)
+
+	def test_a_thumbs_up_or_ok_is_yes_where_there_is_a_yes_button(self):
+		for answer in ("👍", "👍🏽", "✅", "ok", "Sawa"):
+			h = Harness(self, STAFF)
+			staff_to_review(h)
+			self.assertEqual(h.s.state, "r_review")
+			h.say(answer)
+			self.assertEqual(h.s.state, "r_done", answer)
+			self.assertEqual(len(h.submitted), 1, answer)
+
+	def test_ok_is_not_an_answer_where_there_is_no_yes(self):
+		h = Harness(self, STAFF)
+		start(h, "staff")
+		h.tap("Submit health report")
+		fill_location(h)
+		h.tap("Human disease")
+		h.tap("Suspected Outbreak")
+		h.tap("Diarrhea")
+		h.tap("Continue")
+		self.assertEqual(h.s.state, "r_count")
+		h.say("👍")
+		self.assertEqual(h.s.state, "r_count")
+		self.assertIsNone(h.s.draft.affected_count)
+
+	def test_an_emoji_only_message_gets_a_short_reply_and_the_question_again(self):
+		h = Harness(self, PUBLIC)
+		start(h)
+		fill_location(h)
+		h.tap("Amina")
+		state = h.s.state
+		for message in ({"type": "text", "text": "😷🙏"}, {"type": "unsupported", "raw": "sticker"}):
+			h.send(message)
+			self.assertEqual(h.s.state, state)
+			self.assertEqual(len(h.last), 2)
+			self.assertEqual(h.last[0]["body"], "Thanks! To carry on, please answer this:")
+			self.assertNotIn("didn't understand", h.bodies())
+		h.s.lang = "sw"
+		h.say("🙂")
+		self.assertIn("Ili kuendelea", h.bodies())
+
+	def test_counts_typed_with_words_or_punctuation(self):
+		def at_count():
+			h = Harness(self, STAFF)
+			start(h, "staff")
+			h.tap("Submit health report")
+			fill_location(h)
+			h.tap("Human disease")
+			h.tap("Suspected Outbreak")
+			h.tap("Diarrhea")
+			h.tap("Continue")
+			return h
+
+		for typed, expected in (("4!", 4), ("5 people", 5), ("watu 3", 3), ("1,200", 1200), ("12", 12)):
+			h = at_count()
+			h.say(typed)
+			self.assertEqual(h.s.draft.affected_count, expected, typed)
+		for typed in ("2 or 3", "10-15", "many"):
+			h = at_count()
+			h.say(typed)
+			self.assertEqual(h.s.state, "r_count", typed)
+			self.assertIsNone(h.s.draft.affected_count, typed)
+		h = at_count()
+		h.say("6")
+		while h.s.state in ("r_age", "r_exposure"):
+			h.say("skip")
+		self.assertEqual(h.s.state, "r_deaths")
+		h.say("2 died")
+		self.assertEqual(h.s.draft.deaths_count, 2)
+
+
+
+def staff_at_count(test, **kw):
+	"""Staff portal -> Dadaab / Fafi -> Human disease -> Diarrhea + vomiting -> the count question."""
+	h = Harness(test, STAFF, **kw)
+	start(h, "staff")
+	h.tap("Submit health report")
+	fill_location(h)
+	h.tap("Human disease")
+	h.tap("Suspected Outbreak")
+	h.tap("Diarrhea")
+	h.say("vomiting")
+	h.tap("Continue")
+	test.assertEqual(h.s.state, "r_count")
+	return h
+
+
+def provenance_of(h):
+	from surveillance.whatsapp.conversation.report import build_doc
+
+	doc = build_doc(h.s, h.ctx)
+	line = next(x for x in doc["extraction_details"].split("\n") if x.startswith("Provenance (JSON): "))
+	import json
+
+	return doc, json.loads(line[len("Provenance (JSON): ") :])
+
+
+class TestUnderstanding(FrappeTestCase):
+	"""Step 4: every message in a report read as a whole (conversation/understand.py)."""
+
+	def test_number_words_answer_the_count(self):
+		for typed, expected in (("watoto wanne", 4), ("five", 5), ("kumi na mbili", 12), ("about twenty", 20)):
+			h = staff_at_count(self)
+			h.say(typed)
+			self.assertEqual(h.s.draft.affected_count, expected, typed)
+		h = staff_at_count(self)
+		h.say("about twenty")
+		self.assertIn("affected_count is approximate", h.s.draft.uncertain)
+		self.assertEqual(h.s.draft.facts["affected_count"]["confidence"], 0.75)
+
+	def test_an_answer_that_says_more_fills_the_later_steps_too(self):
+		alerts = []
+		h = staff_at_count(self)
+		h.ctx.on_voice_alert = lambda **a: alerts.append(a)
+		h.say("4, and two of them died yesterday")
+		self.assertEqual(h.s.draft.affected_count, 4)
+		self.assertEqual(h.s.draft.deaths_count, 2)
+		self.assertEqual(h.s.draft.onset_date, "2026-10-12")
+		self.assertIn("Also noted: 2 deaths", h.bodies())
+		self.assertEqual(len(alerts), 1)  # 4k: deaths typed in passing reach the desk now
+		self.assertEqual(alerts[0]["deaths"], 2)
+		while h.s.state in ("r_age", "r_exposure"):
+			h.say("skip")
+		self.assertEqual(h.s.state, "r_extra")  # deaths and onset are not asked again
+
+	def test_a_message_the_step_cannot_read_is_read_as_a_whole(self):
+		h = staff_at_count(self)
+		h.say("12")
+		while h.s.state in ("r_age", "r_exposure"):
+			h.say("skip")
+		h.tap("None")
+		self.assertEqual(h.s.state, "r_onset")
+		h.say("it started juzi")
+		self.assertEqual(h.s.draft.onset_date, "2026-10-11")
+		self.assertIn("Noted: it started 11/10/2026", h.bodies())
+		self.assertEqual(h.s.state, "r_extra")
+		self.assertEqual(h.s.draft.facts["onset_date"]["source"], "normalised")
+
+	def test_corrections_replace_the_value_and_say_so(self):
+		h = staff_at_count(self)
+		h.say("4")
+		while h.s.state in ("r_age", "r_exposure"):
+			h.say("skip")
+		self.assertEqual(h.s.state, "r_deaths")
+		h.say("sorry, 5 people")
+		self.assertEqual(h.s.draft.affected_count, 5)
+		self.assertIn("Changed: 5 people affected", h.bodies())
+		self.assertEqual(h.s.state, "r_deaths")
+		h.say("actually not 5 but 7")
+		self.assertEqual(h.s.draft.affected_count, 7)
+		self.assertIsNone(h.s.draft.deaths_count)
+		h.say("samahani, hakuna kutapika")
+		self.assertEqual(h.s.draft.symptoms, ["sym-4"])  # diarrhoea; vomiting (sym-5) taken off
+		self.assertIn("sym-5", h.s.draft.absent_symptoms)
+		self.assertIn("removed vomiting", h.bodies())
+		h.say("0")  # a plain answer is still the answer
+		self.assertEqual(h.s.draft.deaths_count, 0)
+
+	def test_a_bare_number_with_sorry_on_a_count_step_is_its_answer(self):
+		h = staff_at_count(self)
+		h.say("sorry, 6")
+		self.assertEqual(h.s.draft.affected_count, 6)
+		self.assertNotIn("Changed", h.bodies())
+
+	def test_i_already_told_you_reads_the_earlier_messages_again(self):
+		h = Harness(self, STAFF)
+		start(h, "staff")
+		h.tap("Submit health report")
+		fill_location(h)
+		h.tap("Human disease")
+		h.tap("Suspected Outbreak")
+		h.say("diarrhoea, 3 children")
+		h.tap("Continue")
+		self.assertEqual(h.s.state, "r_count")
+		h.say("I already told you")
+		self.assertIn("you did say so", h.bodies())
+		self.assertEqual(h.s.draft.affected_count, 3)
+		self.assertNotEqual(h.s.state, "r_count")
+		h2 = staff_at_count(self)
+		h2.say("nimeshasema")
+		self.assertIn("couldn't find that", h2.bodies())
+		self.assertEqual(h2.s.state, "r_count")
+
+	def test_a_real_conflict_is_asked_once(self):
+		h = staff_at_count(self)
+		h.say("4")
+		while h.s.state in ("r_age", "r_exposure"):
+			h.say("skip")
+		h.tap("None")
+		self.assertEqual(h.s.state, "r_onset")
+		h.say("now 6 people are sick since yesterday")
+		self.assertEqual(h.s.state, "u_conflict")
+		self.assertIn("earlier you said *4*, now *6*", h.bodies())
+		self.assertEqual(h.s.draft.onset_date, "2026-10-12")
+		h.tap("6")
+		self.assertEqual(h.s.draft.affected_count, 6)
+		self.assertIn("conflict", h.s.draft.flags)
+		self.assertEqual(h.s.state, "r_extra")
+
+	def test_two_misses_offer_staff_and_the_report_goes_to_review(self):
+		h = staff_at_count(self)
+		h.say("12")
+		while h.s.state in ("r_age", "r_exposure"):
+			h.say("skip")
+		h.tap("None")
+		h.tap("Specific date")
+		self.assertEqual(h.s.state, "r_onset_date")
+		h.say("blah blah")
+		self.assertNotIn("Send to KRCS staff", [o["title"] for o in h.options()])
+		h.say("blah blah blah")
+		h.tap("Send to KRCS staff")
+		self.assertEqual(h.s.state, "r_done")
+		self.assertIn("passed to KRCS staff", h.bodies())
+		doc = h.data.reports[-1]
+		self.assertEqual(doc["force_review"], 1)
+		self.assertTrue(doc["incomplete"])
+		self.assertIn("asked for KRCS staff", doc["extraction_details"])
+
+	def test_thanks_mid_report_is_not_misunderstood(self):
+		h = staff_at_count(self)
+		h.say("asante")
+		self.assertIn("Your report is not sent yet", h.bodies())
+		self.assertEqual(h.s.state, "r_count")
+
+	def test_hazards_get_their_hotline_first_once(self):
+		h = Harness(self, PUBLIC)
+		start(h, guided=False)
+		h.say("there is flooding in our village and 3 children have diarrhoea")
+		self.assertIn("*Flooding:*", h.last[0]["body"])
+		self.assertIn("From your message I noted:", h.bodies())
+		h.say("the flood is getting worse")
+		self.assertNotIn("*Flooding:*", h.bodies())
+		h2 = Harness(self, PUBLIC)
+		h2.say("my sister was raped last night")
+		self.assertIn("1195", h2.last[0]["body"])
+
+	def test_rumours_forwarded_and_somali_are_flagged_for_review(self):
+		h = Harness(self, PUBLIC)
+		start(h, guided=False)
+		h.say("I heard that 3 people died of diarrhoea in Fafi")
+		self.assertIn("rumour", h.s.draft.flags)
+		doc, prov = provenance_of(h)
+		self.assertEqual(doc["force_review"], 1)
+		self.assertIn("rumour", doc["extraction_details"])
+		self.assertEqual(prov["flags"], ["rumour"])
+
+		h = Harness(self, PUBLIC)
+		start(h, guided=False)
+		h.send({"type": "text", "text": "5 children have diarrhoea in Fafi", "forwarded": True})
+		self.assertIn("forwarded", h.s.draft.flags)
+
+		h = Harness(self, PUBLIC)
+		start(h, guided=False)
+		h.say("Carruurta waxaa haya shuban iyo matag")
+		self.assertIn("I can only read English and Swahili", h.bodies())
+		h.tap("Send to KRCS staff")
+		doc = h.data.reports[-1]
+		self.assertEqual(doc["force_review"], 1)
+		self.assertIn("another language", doc["extraction_details"])
+		self.assertEqual(doc["additional_notes"], "Carruurta waxaa haya shuban iyo matag")
+
+	def test_provenance_says_where_each_value_came_from(self):
+		h = Harness(self, PUBLIC)
+		start(h, guided=False)
+		h.say("my child has diarrhoea but no fever since yesterday in Kakuma")
+		d = h.s.draft
+		self.assertEqual(d.sub_county, "Turkana-Turkana West")
+		self.assertEqual(d.absent_symptoms, ["sym-12"])  # fever
+		doc, prov = provenance_of(h)
+		f = prov["fields"]
+		self.assertEqual(f["sub_county"]["source"], "normalised")
+		self.assertEqual(f["sub_county"]["evidence"], ["kakuma"])
+		self.assertEqual(f["onset_date"]["source"], "normalised")
+		self.assertEqual(f["symptoms"]["source"], "stated")
+		self.assertEqual(f["category"]["source"], "inferred")  # nothing pointed to animals
+		self.assertEqual(f["affected_count"]["source"], "unknown")
+		self.assertEqual(doc["absent_symptoms"], '["sym-12"]')
+		self.assertEqual(doc["force_review"], 0)
+		while h.s.state != "r_review":
+			h.tap("Just one") if h.s.state == "r_count" else h.send(NEAR_DADAAB)
+		self.assertIn("worked out from the place you named", h.bodies())
+		self.assertIn("guessed, change it if wrong", h.bodies())
+
+	def test_a_report_with_a_question_answers_it_then_goes_back_to_the_report(self):
+		kb = FakeKnowledge()
+		h = Harness(self, PUBLIC, knowledge=kb)
+		start(h, guided=False)
+		h.say("5 children have diarrhoea in Fafi since yesterday. what should we do")
+		self.assertEqual(len(kb.calls), 1)
+		self.assertEqual(kb.calls[0]["question"], "what should we do")
+		self.assertIn("Back to your report:", h.bodies())
+		self.assertEqual(h.s.draft.affected_count, 5)
+		self.assertEqual(h.s.state, "r_deaths")
+
+	def test_split_question(self):
+		from surveillance.whatsapp.conversation.understand import split_question
+
+		self.assertEqual(split_question("my child has fever"), ("my child has fever", None))
+		self.assertEqual(
+			split_question("3 kids have diarrhoea. Should we boil water?"),
+			("3 kids have diarrhoea.", "Should we boil water?"),
+		)
+		self.assertEqual(
+			split_question("watoto 3 wana kuhara tufanye nini sasa"),
+			("watoto 3 wana kuhara", "tufanye nini sasa"),
+		)
+		self.assertEqual(split_question("what is cholera?"), ("what is cholera?", None))
+
+	def submit_community(self, h, value="5 children have diarrhoea and vomiting since yesterday in Fafi"):
+		start(h, guided=False)
+		h.say(value)
+		h.tap("None")
+		self.assertEqual(h.s.state, "r_review")
+		h.tap("Confirm")
+
+	def test_community_duplicates_are_marked_not_asked(self):
+		h = Harness(self, PUBLIC)
+		self.submit_community(h)
+		other = Harness(self, "254799000111", data=h.data)
+		self.submit_community(other)
+		self.assertEqual(other.s.state, "r_done")
+		self.assertIn("Possible duplicate of RPT-001", h.data.reports[-1]["extraction_details"])
+
+	def test_the_same_reporter_can_add_to_their_earlier_report(self):
+		h = Harness(self, PUBLIC)
+		self.submit_community(h)
+		added = []
+		h.data.recent_report_by = lambda phone, symptoms: {"name": "RPT-001"}
+		h.data.add_to_report = lambda name, note: added.append((name, note))
+		h.tap("Report another")
+		h.say("5 children have diarrhoea and vomiting since yesterday in Fafi")
+		h.tap("None")
+		h.tap("Confirm")
+		self.assertEqual(h.s.state, "r_same_event")
+		self.assertIn("You sent report *RPT-001* recently", h.bodies())
+		h.tap("Add to that report")
+		self.assertEqual(h.s.state, "r_done")
+		self.assertEqual(len(h.data.reports), 1)
+		self.assertEqual(added[0][0], "RPT-001")
+		self.assertIn("Diarrhea", added[0][1])
+
+	def test_place_names_from_settings(self):
+		h = Harness(self, PUBLIC)
+		h.data.place_names = lambda: {"block b4 market": "Fafi"}
+		start(h, guided=False)
+		h.say("3 children have diarrhoea near block b4 market")
+		self.assertEqual(h.s.draft.sub_county, "Garissa-Fafi")
+		self.assertEqual(h.s.draft.facts["sub_county"]["source"], "normalised")
+
+	def test_typed_report_left_part_way_goes_to_review_when_turned_on(self):
+		h = Harness(self, PUBLIC)
+		start(h, guided=False)
+		h.say("my child has diarrhoea and vomiting")
+		self.assertIn(h.s.state, ("r_place", "r_region"))
+		h.advance(5 * 3600)
+		self.assertEqual(h.send({"type": "voice_abandon", "hours": 0, "typed": True}), [])
+		h.send({"type": "voice_abandon", "hours": 4, "typed": True})
+		doc = h.data.reports[-1]
+		self.assertTrue(doc["incomplete"])
+		self.assertEqual(doc["force_review"], 1)
+		self.assertIn("abandoned", doc["extraction_details"])
+
+	def test_rules_do_not_invent_a_death_or_a_count(self):
+		from surveillance.whatsapp.extract import find_count, find_deaths, normalize
+
+		def words(v):
+			return normalize(v).split()
+
+		self.assertEqual(find_deaths(words("Hakuna mtu amekufa lakini watu kama kumi wana kutapika")), 0)
+		self.assertEqual(find_deaths(words("no one has died, 5 are sick")), 0)
+		self.assertEqual(find_deaths(words("2 children died")), 2)
+		self.assertEqual(find_count(words("watu kama kumi wana kutapika"))["value"], 10)
+		self.assertEqual(find_count(words("hot body and red spots, 3 of them"))["value"], 3)
+		teacher = find_count(words("my pupils, maybe 8 or 9, are vomiting. One girl was taken to hospital"))
+		self.assertEqual((teacher["value"], teacher["confidence"]), (9, 0.6))  # offered, so it is still asked
+		self.assertIsNone(find_count(words("several pupils are vomiting. One girl was taken to hospital")))
+		self.assertEqual(find_count(words("my child has diarrhoea, just one child"))["value"], 1)

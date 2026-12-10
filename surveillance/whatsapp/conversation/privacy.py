@@ -2,7 +2,9 @@
 
 Nothing a person sends reaches a report or an AI service until they have agreed to the current notice: the first
 message waits in the session and is answered afterwards. Each answer goes in the WhatsApp Consent Log first, so a
-person is only treated as having agreed once that is on record. Changing C.PRIVACY_VERSION asks everyone again.
+person is only treated as having agreed once that is on record. Changing C.PRIVACY_VERSION asks everyone again, and
+so does editing the notice in the desk (6b): the version then carries a fingerprint of that text (jobs.make_context).
+People WhatsApp gave no number for are asked for it right after agreeing (1j, identity.py).
 """
 
 import uuid
@@ -15,18 +17,38 @@ from surveillance.whatsapp.conversation.core import (
 	_call,
 	go,
 	home,
+	message,
 	normalize,
 	quiet,
 	resolve_choice,
+	setting,
 	t,
 	urgent,
 )
+from surveillance.whatsapp.conversation.identity import ask_number, needs_number
 from surveillance.whatsapp.conversation.steps import choose
 from surveillance.whatsapp.messages import image, text
 
 
-def needs_notice(s):
-	return s.privacy_version != C.PRIVACY_VERSION
+def version(ctx):
+	return setting(ctx, "privacy_version", C.PRIVACY_VERSION)
+
+
+def needs_notice(s, ctx):
+	return s.privacy_version != version(ctx)
+
+
+def notice_text(s, ctx):
+	"""6b/6h: the desk's wording if it has any, the privacy policy link when one is set, then the question."""
+	body = message(s, ctx, "privacy_notice") or t(s)["privacyNotice"]
+	url = setting(ctx, "privacy_policy_url")
+	return "\n\n".join(x for x in (body, url and t(s)["privacyPolicy"](url), t(s)["privacyAgreeAsk"]) if x)
+
+
+def full_text(s, ctx):
+	body = message(s, ctx, "privacy_full") or t(s)["privacyFull"]
+	url = setting(ctx, "privacy_policy_url")
+	return f"{body}\n\n{t(s)['privacyPolicy'](url)}" if url else body
 
 
 def _record(s, ctx, event):
@@ -36,7 +58,7 @@ def _record(s, ctx, event):
 		save(
 			phone=s.phone,
 			event=event,
-			version=C.PRIVACY_VERSION,
+			version=version(ctx),
 			language=s.lang,
 			message_id=getattr(ctx, "message_id", None),
 		)
@@ -68,7 +90,7 @@ class PrivacyNotice(State):
 		]
 
 	def prompt(self, s, ctx):
-		return [choose(s, t(s)["privacyNotice"], self.options(s, ctx))]
+		return [choose(s, notice_text(s, ctx), self.options(s, ctx))]
 
 
 def notice_gate(s, inp, ctx, last_active, answer):
@@ -94,7 +116,9 @@ def notice_gate(s, inp, ctx, last_active, answer):
 	choice = resolve_choice(st.options(s, ctx), inp, s.shown)
 	if choice == "agree":
 		_record(s, ctx, "Accepted")
-		s.privacy_version = C.PRIVACY_VERSION
+		s.privacy_version = version(ctx)
+		if needs_number(s):  # 1j: the held message waits once more, for the number
+			return ask_number(s, ctx)
 		held, s.held = s.held or AttrDict(inp={"type": "text", "text": "hi"}, state="welcome", last_active=0), None
 		s.state, s.last_active = held.state, held.last_active
 		return answer(s, held.inp, ctx)
@@ -117,7 +141,7 @@ class Privacy(State):
 		]
 
 	def prompt(self, s, ctx):
-		return [text(t(s)["privacyFull"]), choose(s, t(s)["privacyAsk"], self.options(s, ctx))]
+		return [text(full_text(s, ctx)), choose(s, t(s)["privacyAsk"], self.options(s, ctx))]
 
 	def on(self, s, inp, choice, ctx):
 		if choice == "back":
@@ -144,4 +168,4 @@ class Privacy(State):
 def _back(s):
 	if s.draft:
 		return "resume"
-	return "welcome" if needs_notice(s) else home(s)
+	return "welcome" if s.privacy_version is None else home(s)

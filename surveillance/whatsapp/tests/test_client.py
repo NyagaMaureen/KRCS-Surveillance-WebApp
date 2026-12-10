@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from frappe.tests.utils import FrappeTestCase
 
@@ -10,6 +11,7 @@ from surveillance.whatsapp.client import (
 	MAX_MEDIA_BYTES,
 	MediaTooLarge,
 	WhatsAppClient,
+	WhatsAppError,
 	parse_statuses,
 	parse_webhook,
 	to_payload,
@@ -77,6 +79,22 @@ class TestClient(FrappeTestCase):
 			(c["input"]["kind"], c["input"]["media_id"], c["input"]["voice"]), ("audio", "m9", True)
 		)
 		self.assertEqual(parse_webhook({"entry": [{"changes": [{"value": {"statuses": [{}]}}]}]}), [])
+
+	def test_reactions_and_stickers_are_told_apart(self):
+		[r] = parse_webhook(
+			wrap(
+				{
+					"from": "1",
+					"id": "w9",
+					"timestamp": "1",
+					"type": "reaction",
+					"reaction": {"message_id": "wamid.x", "emoji": "👍"},
+				}
+			)
+		)
+		self.assertEqual(r["input"], {"type": "reaction", "emoji": "👍"})
+		[st] = parse_webhook(wrap({"from": "1", "id": "w10", "timestamp": "1", "type": "sticker", "sticker": {}}))
+		self.assertEqual(st["input"], {"type": "unsupported", "raw": "sticker"})
 
 	def test_title_line_becomes_header(self):
 		step = menu(
@@ -181,6 +199,33 @@ class TestClient(FrappeTestCase):
 			self._client_serving(
 				{"url": "https://m/f", "mime_type": "image/png"}, content=b"x" * (MAX_MEDIA_BYTES + 1)
 			).download_media("m")
+
+	def test_a_temporary_refusal_is_tried_once_more(self):
+		def reply(status, body):
+			return SimpleNamespace(ok=status < 400, status_code=status, reason="x", json=lambda: body)
+
+		auth = reply(401, {"error": {"code": 190, "error_subcode": 463, "message": "Authentication Error", "fbtrace_id": "T1"}})
+		sent = reply(200, {"messages": [{"id": "wamid.1"}]})
+		bad = reply(400, {"error": {"code": 131009, "message": "Parameter value is not valid"}})
+		msg = {"kind": "text", "body": "hi"}
+		wa = WhatsAppClient("token", "1")
+		with patch("surveillance.whatsapp.client.time.sleep"):
+			wa.s = SimpleNamespace(post=MagicMock(side_effect=[auth, sent]))
+			self.assertEqual(wa.send("254700000001", msg), sent.json())
+			wa.s = SimpleNamespace(post=MagicMock(side_effect=[auth, auth]))
+			with self.assertRaises(WhatsAppError) as e:
+				wa.send("254700000001", msg)
+			self.assertTrue(e.exception.auth)
+			self.assertIn("subcode 463", str(e.exception))
+			self.assertIn("fbtrace_id T1", str(e.exception))
+			wa.s = SimpleNamespace(post=MagicMock(side_effect=[bad]))
+			with self.assertRaises(WhatsAppError):
+				wa.send("254700000001", msg)
+			self.assertEqual(wa.s.post.call_count, 1)  # a refused message is not sent twice
+			wa.s = SimpleNamespace(post=MagicMock(side_effect=[auth, sent]))
+			with self.assertRaises(WhatsAppError):
+				wa.mark_read("wamid.x")
+			self.assertEqual(wa.s.post.call_count, 1)
 
 	def test_signatures(self):
 		body = b'{"a":1}'

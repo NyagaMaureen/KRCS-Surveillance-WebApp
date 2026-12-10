@@ -9,7 +9,7 @@ Case Report with channel = WhatsApp, so it shows in the dashboard, map, alerts a
 	content.py       all wording, English and Kiswahili
 	messages.py      message shapes and WhatsApp size limits
 	data.py          reads and writes in Frappe (lists, staff lookup, Case Reports)
-	sessions.py      conversation state per phone number, in Redis
+	sessions.py      conversation state per phone number: WhatsApp Session (database), copied in Redis; versioned
 	client.py        Cloud API payloads, sending, media download, webhook parsing
 	knowledge.py     questions answered from the Knowledge Base (surveillance.knowledge_base.ask), verbatim
 	chatbot.py       chatbot service client (agents/chatbot): what kind of message a question is
