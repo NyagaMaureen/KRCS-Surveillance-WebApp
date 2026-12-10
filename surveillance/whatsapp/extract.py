@@ -305,6 +305,9 @@ BITES = {
 ANIMALS = {
 	"animals", "cows", "cattle", "goats", "sheep", "camels", "chickens", "donkeys", "livestock", "wanyama",
 	"ng'ombe", "ngombe", "mbuzi", "kondoo", "ngamia", "kuku", "punda", "mifugo",
+	# 6c: one animal, and more of the words herders use
+	"animal", "cow", "goat", "camel", "chicken", "donkey", "calf", "calves", "bull", "bulls", "herd", "flock",
+	"poultry", "mnyama", "ndama", "fahali", "mbuzi", "kuku", "bata", "nguruwe", "pig", "pigs",
 }  # fmt: skip
 SW_MARKERS = {
 	"na", "ya", "wa", "kwa", "ni", "kuna", "watu", "watoto", "mtoto", "homa", "kuhara", "kutapika", "tangu",
@@ -430,7 +433,7 @@ def extract_report(value, ctx, today, language=None):
 		try:
 			raw = ctx.extractor.extract(
 				{
-					"text": redact(value)[:2000],
+					"text": redact(value),  # 5c: the whole message is read, however long
 					"language": language,
 					"today": today,
 					"vocabulary": {

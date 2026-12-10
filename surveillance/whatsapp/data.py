@@ -15,6 +15,7 @@ from frappe.utils.caching import redis_cache
 
 from surveillance.locations import get_sub_counties, is_field_staff
 from surveillance.whatsapp.conversation import normalize_phone
+from surveillance.whatsapp.conversation.core import is_number
 
 SETTINGS = "WhatsApp Settings"
 REPORT_FIELDS = [
@@ -141,6 +142,8 @@ def clear_staff_cache(doc=None, method=None):
 
 
 def find_staff(phone):
+	if not is_number(phone):  # 1i: a WhatsApp ID (username user) is never a staff number
+		return None
 	matches = _staff_index().get(normalize_phone(phone, country_code())) or []
 	if len(matches) != 1:
 		return None
@@ -312,7 +315,7 @@ def place_names():
 def recent_report_by(phone, symptoms, hours=24):
 	"""4m: this number's own WhatsApp report from the last `hours` sharing a symptom with `symptoms`, or None:
 	{name}. The reporter may be adding to it rather than reporting something new."""
-	if not phone or not symptoms:
+	if not is_number(phone) or not symptoms:
 		return None
 	since = frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-hours)
 	rows = frappe.get_all(
@@ -346,6 +349,8 @@ def add_to_report(name, note):
 
 
 def my_reports(user=None, phone=None, limit=9):
+	if not user and not is_number(phone):
+		return []
 	filters = (
 		{"reported_by": user}
 		if user
@@ -367,3 +372,67 @@ def get_report(name):
 def _row(row, fields=REPORT_FIELDS):
 	"""Plain JSON-friendly dict (dates as YYYY-MM-DD) that can be kept in the session."""
 	return {f: (str(row.get(f)) if hasattr(row.get(f), "isoformat") else row.get(f)) for f in fields}
+
+
+# 6a/6b: the desk's questions and messages -----------------------------------------------------------------------------
+
+
+@redis_cache(ttl=600)
+def questions():
+	if not frappe.db.table_exists("WhatsApp Question"):
+		return []
+	rows = frappe.get_all(
+		"WhatsApp Question",
+		fields=[
+			"key", "built_in", "enabled", "required", "order", "audience", "label", "question_en", "question_sw",
+			"choices", "categories", "signal_types", "diseases", "sub_counties",
+		],
+		order_by="`order` asc",
+	)  # fmt: skip
+	return [dict(r) for r in rows]
+
+
+def clear_questions_cache(doc=None, method=None):
+	questions.clear_cache()
+
+
+@redis_cache(ttl=600)
+def messages():
+	"""key -> {"en": text, "sw": text}, for the messages the desk can edit (WhatsApp Message)."""
+	if not frappe.db.table_exists("WhatsApp Message"):
+		return {}
+	rows = frappe.get_all("WhatsApp Message", fields=["key", "text_en", "text_sw"])
+	return {r.key: {"en": r.text_en or "", "sw": r.text_sw or ""} for r in rows}
+
+
+def clear_messages_cache(doc=None, method=None):
+	messages.clear_cache()
+
+
+# 6i: staff sessions opened by typing a number -------------------------------------------------------------------------
+
+
+def staff_session_open(name):
+	"""Checked on every message: the desk ends a session by setting its status to Ended."""
+	return frappe.db.get_value("WhatsApp Staff Session", name, "status") == "Open"
+
+
+# 5e ------------------------------------------------------------------------------------------------------------------
+
+
+def reporter_trust(ref):
+	from surveillance.whatsapp import abuse
+
+	return abuse.reporter_trust(ref)
+
+
+def similar_reports(fingerprint, ref):
+	from surveillance.whatsapp import abuse
+
+	return abuse.similar_reports(fingerprint, ref)
+
+
+def remember_report(fingerprint, ref, report):
+	from surveillance.whatsapp import abuse
+
+	abuse.remember_report(fingerprint, ref, report)

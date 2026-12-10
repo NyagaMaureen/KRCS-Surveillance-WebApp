@@ -36,7 +36,7 @@ def describe(s, value, ctx, x=None):
 	extraction is at least 70% sure of); then questions for what is still missing only."""
 	x = x or extract_report(value, ctx, nairobi_date(ctx.now()), s.lang)
 	d = s.draft
-	d.description = str(value).strip()[:1000]
+	d.description = str(value).strip()
 	d.extraction = AttrDict(
 		extractor=x["extractor"],
 		threat=x["threat"],

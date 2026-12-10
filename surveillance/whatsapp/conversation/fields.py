@@ -2,6 +2,7 @@
 
 import re
 
+from surveillance.whatsapp.conversation import area
 from surveillance.whatsapp.conversation.core import (
 	ANIMALS,
 	GROUPS,
@@ -474,7 +475,8 @@ class RExtra(State):
 
 	def prompt(self, s, ctx):
 		n, total = step_no(s, "r_extra", ctx)
-		return [choose(s, t(s)["extra"](n, total, attached_count(s)), self.options(s, ctx))]
+		body = f"{t(s)['extra'](n, total, attached_count(s))}\n_{area.photo_tip(s, ctx)}_"  # 6g
+		return [choose(s, body, self.options(s, ctx))]
 
 	def on(self, s, inp, choice, ctx):
 		if choice == "review":
@@ -482,10 +484,10 @@ class RExtra(State):
 		if inp["type"] == "media":
 			s.draft.media.append(to_media(inp))
 			if inp.get("caption"):
-				s.draft.notes.append(inp["caption"][:1000])
+				s.draft.notes.append(inp["caption"])
 			return quiet(choose(s, f"{media_ack(s, inp)}\n{t(s)['moreOrReview']}", self.options(s, ctx)))
 		if inp["type"] == "text" and inp["text"].strip():
-			note = inp["text"].strip()[:1000]
+			note = inp["text"].strip()
 			s.draft.notes.append(note)
 			echo = re.sub(r"\s+", " ", note)
 			body = t(s)["noteAdded"](f"{echo[:199]}…" if len(echo) > 200 else echo, attached_count(s))

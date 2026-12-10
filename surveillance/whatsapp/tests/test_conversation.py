@@ -290,7 +290,7 @@ class Harness:
 		self.test = test
 		self.clock = START
 		self.data = data or FakeData(now=lambda: self.clock)
-		self.submitted, self.escalated = [], []
+		self.submitted, self.escalated, self.transcripts = [], [], []
 		self.ctx = SimpleNamespace(
 			data=self.data,
 			settings=AttrDict(idle_minutes=15, welcome_image_url=None),
@@ -298,7 +298,9 @@ class Harness:
 			knowledge=knowledge,
 			chatbot=chatbot,
 			extractor=extractor,
-			on_submit=lambda report, session, media, extraction=None: self.submitted.append((report, media)),
+			on_submit=lambda report, session, media, extraction=None, transcript=None: (
+				self.submitted.append((report, media)), self.transcripts.append(transcript)
+			),
 			on_escalate=lambda **e: self.escalated.append(e),
 			log_error=_reraise,
 		)

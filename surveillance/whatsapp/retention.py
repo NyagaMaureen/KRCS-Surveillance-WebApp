@@ -9,6 +9,7 @@ from frappe.utils.password import get_encryption_key
 
 from surveillance.whatsapp import cbs, data, sessions
 from surveillance.whatsapp.conversation import normalize_phone
+from surveillance.whatsapp.conversation.core import is_number
 from surveillance.whatsapp.knowledge import PUBLIC_PREFIX
 from surveillance.whatsapp.redact import pseudonym
 
@@ -110,10 +111,18 @@ def anonymise_reporter(phone):
 	the copies sent to CBS, the versions that record those values, their questions in the Chatbot Query Log, and the
 	conversation. Staff reports are left as they are: staff report as themselves. Returns the reports changed."""
 	frappe.only_for("System Manager")
-	normalised = normalize_phone(phone, data.country_code())
+	phone = str(phone or "").strip()
+	if is_number(phone):
+		normalised = normalize_phone(phone, data.country_code())
+		match = {"phone_number": f"+{normalised}"}
+	else:
+		# 1i: a WhatsApp username user's ID ("KE.1645…"). Their reports carry the pseudonym of that ID in Extraction
+		# Details (report.number_note), and a number they typed, if any, is removed by running this with that number.
+		normalised = phone
+		match = {"extraction_details": ["like", f"%{pseudonym(phone, get_encryption_key())}%"]}
 	reports = frappe.get_all(
 		"Case Report",
-		filters={"phone_number": f"+{normalised}", "channel": "WhatsApp", "signal_type": cbs.COMMUNITY_SIGNAL},
+		filters={**match, "channel": "WhatsApp", "signal_type": cbs.COMMUNITY_SIGNAL},
 		pluck="name",
 	)
 	for name in reports:

@@ -12,10 +12,13 @@ from surveillance.whatsapp.conversation.core import (
 	go,
 	home,
 	nairobi_date,
+	is_number,
+	lookup_staff,
 	nav,
 	normalize,
-	normalize_phone,
 	paging,
+	reporter_number,
+	sender_ref,
 	quiet,
 	ref_from,
 	region_label,
@@ -27,9 +30,9 @@ from surveillance.whatsapp.conversation.core import (
 	t,
 	to_media,
 )
-from surveillance.whatsapp.conversation import understand
+from surveillance.whatsapp.conversation import conduct, questions, transcript, understand
 from surveillance.whatsapp.conversation.free_text import _clip, advice_for, describe, extraction_note
-from surveillance.whatsapp.conversation.status import one_report
+from surveillance.whatsapp.conversation.status import one_report, verified_number
 from surveillance.whatsapp.conversation.voice import pending as voice_pending
 from surveillance.whatsapp.conversation.steps import (
 	active_steps,
@@ -89,7 +92,7 @@ def described(s, inp, ctx):
 	d = s.draft
 	understand.said(s, value)
 	if understand.flags_for(s, inp, value):
-		d.description = value.strip()[:1000]
+		d.description = value.strip()
 		d.other_language_told = True
 		offer = [{"id": "u_handoff", "title": t(s)["handoffButton"]}, *RDescribe().options(s, ctx)]
 		return quiet(text(t(s)["otherLanguage"]), choose(s, t(s)["otherLanguageOffer"], offer))
@@ -220,7 +223,8 @@ def community_duplicate(s, ctx, *say):
 	d = s.draft
 	d.skip_duplicate_check = True
 	mine = getattr(ctx.data, "recent_report_by", None)
-	own = mine(s.phone, d.symptoms) if mine and d.symptoms else None
+	number = verified_number(s)
+	own = mine(number, d.symptoms) if mine and d.symptoms and number else None
 	if own and not d.media:
 		d.same_as = own
 		return go("r_same_event", *say)
@@ -361,7 +365,7 @@ class RDone(State):
 
 
 def verify_staff(s, ctx):
-	s.staff = AttrDict.wrap(ctx.data.find_staff(s.phone))
+	s.staff = AttrDict.wrap(lookup_staff(s, ctx))
 	if not s.staff:
 		s.mode = None
 		return go("not_staff")
@@ -382,7 +386,7 @@ def begin_report(s, ctx):
 
 def start_report(s, ctx):
 	if s.mode == "staff":
-		s.staff = AttrDict.wrap(ctx.data.find_staff(s.phone))
+		s.staff = AttrDict.wrap(lookup_staff(s, ctx))
 		if not s.staff:
 			s.mode = None
 			return go("not_staff")
@@ -449,6 +453,7 @@ def summary(s, ctx):
 		(f["deaths_count"], v("deaths_count", d.deaths_count)),
 		(f["onset_date"], v("onset_date", d.onset_date and show_date(d.onset_date))),
 		(d.media or d.notes) and (f["extra"], t(s)["attached"](len(d.media), len(d.notes))),
+		*((k, v) for k, v in questions.additional(s, ctx)),  # 6a: added questions
 	]
 	body = "\n".join(
 		f"*{k}:* {'—' if v is None or v == '' else v}" for k, v in (line for line in lines if line)
@@ -465,7 +470,7 @@ def build_doc(s, ctx):
 		"doctype": "Case Report",
 		"reported_by": s.staff.user if s.staff else ctx.data.community_user(),
 		"reporter_name": d.reporter_name,
-		"phone_number": f"+{normalize_phone(s.phone)}",
+		"phone_number": _phone_number(s),
 		"signal_type": d.signal_type,
 		"category": d.category,
 		"region": d.region,
@@ -482,12 +487,12 @@ def build_doc(s, ctx):
 		"deaths_count": d.deaths_count or 0,
 		# Additional Notes: only what the reporter wrote (their message, then any notes they typed). What was filled
 		# in from the message stays with the report as extraction_details (KRCS 17 Nov 2026).
-		"additional_notes": "\n\n".join(x for x in [d.description, *d.notes] if x) or None,
+		"additional_notes": "\n\n".join(x for x in [d.description, *d.notes, questions.notes_block(s, ctx)] if x) or None,
 		"extraction_details": "\n".join(
 			x
 			for x in [
-				voice_note(s), extraction_note(s), understand.flags_note(s), d.duplicate_note,
-				understand.provenance_note(s, ctx),
+				voice_note(s), number_note(s, ctx), extraction_note(s), understand.flags_note(s), d.duplicate_note,
+				understand.provenance_note(s, ctx), d.trust_note,
 			]  # fmt: skip
 			if x
 		)
@@ -495,13 +500,32 @@ def build_doc(s, ctx):
 		# 4c: signs the reporter said are not there ("no fever"), as the web form's "Signs checked and not present".
 		"absent_symptoms": json.dumps(d.absent_symptoms) if d.absent_symptoms else None,
 		# 4o: a rumour, a forwarded message, another language or a hand-off: a person checks it (Review Queue).
-		"force_review": 1 if understand.needs_review(s) else 0,
+		"force_review": 1 if understand.needs_review(s) or d.trust_review else 0,  # 5e: conduct.screen
 		"channel": "WhatsApp",
 		"status": "Submitted",
 		"client_ref": _client_ref(ctx),
 		# Sent before every required answer was in (voice.send_as_is, voice.abandoned): data.create_report lets it in.
 		"incomplete": bool(d.awaiting_transcription or d.incomplete),
 	}
+
+
+def _phone_number(s):
+	number, _ = reporter_number(s)
+	return f"+{number}" if number else None
+
+
+def number_note(s, ctx):
+	"""1i/1j: for the desk, when the number on the report did not come from WhatsApp, or there is none. A username
+	user's reference (the pseudonym of their WhatsApp ID) is kept too, so their reports can be found and anonymised."""
+	number, verified = reporter_number(s)
+	ref = "" if is_number(s.phone) else f" Reporter reference: {sender_ref(s, ctx)}."
+	if not number:
+		return "No phone number: WhatsApp did not share it (the reporter uses a WhatsApp username) and none was given." + ref
+	if not verified:
+		return "Phone number given by the reporter, not verified: WhatsApp did not share it (WhatsApp username)." + ref
+	if s.typed_staff:
+		return "Sent in a staff session opened by typing the staff member's number, from another WhatsApp account."
+	return None
 
 
 def voice_note(s):
@@ -527,6 +551,7 @@ def _client_ref(ctx):
 
 
 def submit(s, ctx):
+	s.draft.trust_review = conduct.screen(s, ctx)
 	try:
 		report = ctx.data.create_report(build_doc(s, ctx))
 	except Exception:
@@ -537,11 +562,15 @@ def submit(s, ctx):
 	advice = next_steps(s, report, ctx) if s.mode == "staff" else [text(advice_for(s, ctx, report.get("suspected_disease")))]
 	draft = s.draft
 	s.draft = None
+	conduct.remember(s, draft, report, ctx)
 	if draft.description:
 		_call(ctx, "on_extract", report=report, session=s, draft=draft)
 	seconds = round(ctx.now() - draft.started) if draft.started else None
 	_call(ctx, "on_report_stats", report=report, session=s, draft=draft, seconds=seconds)
-	_call(ctx, "on_submit", report=report, session=s, media=list(draft.media), extraction=draft.extraction)
+	_call(
+		ctx, "on_submit", report=report, session=s, media=list(draft.media), extraction=draft.extraction,
+		transcript=transcript.finish(draft, [text(t(s)["done"](report["name"])), *advice], ctx),
+	)  # fmt: skip
 	return go("r_done", text(t(s)["done"](report["name"])), *advice)
 
 
@@ -574,7 +603,7 @@ def seed_report(s, value, ctx):
 	"""A report typed outside the report flow (the welcome screen, a question the chatbot routes as a report)
 	starts a free-text report from it. A staff number keeps the staff portal, unless it chose Community member."""
 	x = extract_report(value, ctx, nairobi_date(ctx.now()), s.lang)
-	if not x["is_report"] or (s.mode != "community" and ctx.data.find_staff(s.phone)):
+	if not x["is_report"] or (s.mode != "community" and lookup_staff(s, ctx)):
 		return None
 	return start_seeded(s, value, x, ctx)
 

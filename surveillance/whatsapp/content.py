@@ -32,7 +32,7 @@ KEYWORDS = {
 # Approved by the KRCS Data Protection Officer (November 2026), from the DPIA review. Kept in code on purpose, so a
 # change goes through review. Change the version when the wording changes in substance: everyone is then asked again,
 # and the WhatsApp Consent Log shows which text each person saw (the version, and the language: "privacyNotice" below).
-PRIVACY_VERSION = "2026-11"
+PRIVACY_VERSION = "2026-12"  # 6b bundle: service areas (6e), policy link (6h), number request (1j)
 
 HELP_EN = f"""*KRCS Surveillance Support & Hotlines*
 
@@ -394,14 +394,44 @@ T = {
 		"missedReply": "Sorry, our last reply didn't reach you. Here it is again:",
 		"emojiOnly": "Thanks! To carry on, please answer this:",
 		"welcome": "*Welcome to Kenya Red Cross Society*\n\nI'm the KRCS Health Surveillance & Community Alert Assistant.\n\n"
-		"_Serving both authorised health workers and community members across Kenya._\n\nPlease choose an option:",
+		"_Serving authorised health workers across Kenya, and community members in Dadaab and Kalobeyei._\n\nPlease choose an option:",
 		"roleCommunity": "Community member",
 		"roleStaff": "KRCS Staff / CHP",
 		"roleHelp": "Help & hotlines",
 		"notStaff": lambda phone: f"This WhatsApp number (*{phone}*) is not linked to an active KRCS staff account.\n\n"
-		"Ask your supervisor to add it as the *Mobile No* on your KRCS user profile, or continue as a community member.",
+		"If your KRCS account has a different number, type that number here. Otherwise ask your supervisor to add this one as the "
+		"*Mobile No* on your KRCS user profile, or continue as a community member.",
 		"back": "Back",
 		"staffVerified": _staff_en,
+		"stepTitle": _step_en,
+		# 1j: WhatsApp gave no number (username users)
+		"askNumber": "WhatsApp didn't share your phone number with us. Please type it, so a health worker can contact you about "
+		"your report (for example 0712 345 678). Or tap *Skip*.",
+		"numberInvalid": "That doesn't look like a phone number.",
+		"numberSkipped": "No problem. Your reports will go in without a number.",
+		"numberSaved": lambda number: f"Thank you. We'll use *{number}* if a health worker needs to contact you.",
+		# 6i: staff sessions opened by typing the number on a KRCS account
+		"staffNumberAsk": "Please type the phone number on your KRCS account (for example 0712 345 678), or continue as a "
+		"community member.",
+		"staffNumberNo": "That number is not on an active KRCS staff account. Check it and type it again, or continue as a "
+		"community member.",
+		"staffTooMany": "Too many numbers tried. Please wait an hour, or continue as a community member.",
+		"staffSessionStarted": lambda name: f"Staff session started for *{name}*. The account holder has been emailed. "
+		"It ends when you type *end*, or after 10 minutes without a message.",
+		"staffSessionClosed": lambda kept: "Staff session ended." + (" Your draft report is kept: type the same number again "
+		"to carry on." if kept else ""),
+		"staffSessionEnded": lambda reason: {
+			"idle": "Your staff session ended after 10 minutes without a message.",
+			"desk": "Your staff session was ended by the KRCS desk.",
+		}.get(reason, "Your staff session ended.") + " Your draft report is kept for your account.",
+		# 6e: outside the service areas
+		"outOfArea": f"Thank you. For now this service takes community reports only from Dadaab and Kalobeyei, so we have not "
+		f"taken this report. Please call *{HOTLINE}* _(free)_ or the KRCS hotline *{CONTACT['phone']}*, or tell your local "
+		"health facility. If someone's life is in danger, call *999* or *112*.",
+		# 6g
+		"photoTip": "Ask before taking a photo of anyone. For a child, ask a parent or guardian.",
+		# 5f
+		"abusive": "I'm here to help with health reports and questions. Please keep messages respectful so we can help you.",
 		"portal": "*KRCS Health Surveillance Portal*\n\nSelect an option below to proceed:",
 		"menuReport": "Submit health report",
 		"menuStatus": "Check report status",
@@ -464,7 +494,7 @@ T = {
 		"media": {"image": "Photo", "document": "Document", "audio": "Voice note", "video": "Video"},
 		"mediaAdded": lambda what, n: f"*{what} attached*\n\nSupporting items attached: *{n}*",
 		"mediaRefused": "That file type cannot be added to a report. Please send a photo, video, voice note or PDF.",
-		"mediaNotSaved": lambda ref, n: f"Report *{ref}* was saved, but {n} attached file(s) could not be added. Each file must be 10 MB or smaller.",
+		"mediaNotSaved": lambda ref, n: f"Report *{ref}* was saved, but {n} attached file(s) could not be added. Please send them again, or share them with the KRCS staff who contact you.",
 		"moreOrReview": "_You can add more photos, files or voice notes, or tap *Proceed to review*._",
 		"skip": "Skip",
 		"more": "More",
@@ -610,8 +640,13 @@ T = {
 		"clinicalBoundary": "I can't confirm what illness someone has, or advise on medicines or doses. A health worker needs to examine "
 		"the person, so please take them to the nearest health facility.",
 		"privacyNotice": "*Your privacy*\n\nKenya Red Cross collects what you send here to detect and respond to disease outbreaks. "
-		"Your number, name and report are stored in Kenya and seen only by authorised KRCS staff. WhatsApp (Meta) carries these "
-		f"messages and processes them outside Kenya. Type *PRIVACY* at any time for your rights, or call *{HOTLINE}*.\n\nDo you agree?",
+		"For now, community reports are taken only from Dadaab and Kalobeyei. "
+		"Your number, name and report are stored in Kenya and seen only by authorised KRCS staff. If WhatsApp doesn't share your "
+		"number with us, we may ask you for it so a health worker can contact you about your report. You can skip this. "
+		"WhatsApp (Meta) carries these "
+		f"messages and processes them outside Kenya. Type *PRIVACY* at any time for your rights, or call *{HOTLINE}*.",
+		"privacyAgreeAsk": "Do you agree?",
+		"privacyPolicy": lambda url: f"Our privacy policy: {url}",
 		"privacyAgree": "Agree",
 		"privacyDecline": "Decline",
 		"privacyDeclined": f"We have not taken a report. You can still report by calling *{HOTLINE}* _(free)_ or by telling your "
@@ -706,14 +741,39 @@ T = {
 		"missedReply": "Samahani, jibu letu la mwisho halikukufikia. Hili hapa tena:",
 		"emojiOnly": "Asante! Ili kuendelea, tafadhali jibu hili:",
 		"welcome": "*Karibu Kenya Red Cross Society*\n\nMimi ni Msaidizi wa Ufuatiliaji wa Afya na Tahadhari za Jamii wa KRCS.\n\n"
-		"_Nikihudumia wahudumu wa afya walioidhinishwa na wanajamii kote Kenya._\n\nTafadhali chagua:",
+		"_Nikihudumia wahudumu wa afya walioidhinishwa kote Kenya, na wanajamii wa Dadaab na Kalobeyei._\n\nTafadhali chagua:",
 		"roleCommunity": "Mwanajamii",
 		"roleStaff": "Mfanyakazi wa KRCS",
 		"roleHelp": "Msaada na dharura",
 		"notStaff": lambda phone: f"Nambari hii ya WhatsApp (*{phone}*) haijaunganishwa na akaunti hai ya mfanyakazi wa KRCS.\n\n"
-		"Mwombe msimamizi wako aiongeze kama *Mobile No* kwenye wasifu wako wa KRCS, au endelea kama mwanajamii.",
+		"Ikiwa akaunti yako ya KRCS ina nambari nyingine, iandike hapa. La sivyo mwombe msimamizi wako aiongeze hii kama "
+		"*Mobile No* kwenye wasifu wako wa KRCS, au endelea kama mwanajamii.",
 		"back": "Rudi",
 		"staffVerified": _staff_sw,
+		"stepTitle": _step_sw,
+		"askNumber": "WhatsApp haikutushirikisha nambari yako ya simu. Tafadhali iandike, ili mhudumu wa afya awasiliane nawe "
+		"kuhusu taarifa yako (kwa mfano 0712 345 678). Au gusa *Ruka*.",
+		"numberInvalid": "Hiyo haionekani kuwa nambari ya simu.",
+		"numberSkipped": "Sawa. Taarifa zako zitatumwa bila nambari.",
+		"numberSaved": lambda number: f"Asante. Tutatumia *{number}* ikiwa mhudumu wa afya atahitaji kuwasiliana nawe.",
+		"staffNumberAsk": "Tafadhali andika nambari ya simu iliyo kwenye akaunti yako ya KRCS (kwa mfano 0712 345 678), au "
+		"endelea kama mwanajamii.",
+		"staffNumberNo": "Nambari hiyo haiko kwenye akaunti hai ya mfanyakazi wa KRCS. Iangalie na uiandike tena, au endelea kama "
+		"mwanajamii.",
+		"staffTooMany": "Umejaribu nambari nyingi mno. Tafadhali subiri saa moja, au endelea kama mwanajamii.",
+		"staffSessionStarted": lambda name: f"Kikao cha mfanyakazi kimeanza kwa *{name}*. Mwenye akaunti ametumiwa barua pepe. "
+		"Kinaisha ukiandika *maliza*, au baada ya dakika 10 bila ujumbe.",
+		"staffSessionClosed": lambda kept: "Kikao cha mfanyakazi kimeisha." + (" Rasimu ya taarifa yako imehifadhiwa: andika "
+		"nambari ile ile tena ili kuendelea." if kept else ""),
+		"staffSessionEnded": lambda reason: {
+			"idle": "Kikao chako cha mfanyakazi kimeisha baada ya dakika 10 bila ujumbe.",
+			"desk": "Kikao chako cha mfanyakazi kimemalizwa na dawati la KRCS.",
+		}.get(reason, "Kikao chako cha mfanyakazi kimeisha.") + " Rasimu ya taarifa yako imehifadhiwa kwa akaunti yako.",
+		"outOfArea": f"Asante. Kwa sasa huduma hii inapokea taarifa za jamii kutoka Dadaab na Kalobeyei pekee, kwa hivyo "
+		f"hatujapokea taarifa hii. Tafadhali piga *{HOTLINE}* _(bure)_ au nambari ya KRCS *{CONTACT['phone']}*, au mwambie "
+		"kituo cha afya kilicho karibu. Ikiwa maisha ya mtu yako hatarini, piga *999* au *112*.",
+		"photoTip": "Omba ruhusa kabla ya kumpiga mtu picha. Kwa mtoto, muombe mzazi au mlezi.",
+		"abusive": "Niko hapa kusaidia na taarifa za afya na maswali. Tafadhali tumia lugha ya heshima ili tuweze kukusaidia.",
 		"portal": "*Mfumo wa Ufuatiliaji wa Afya wa KRCS*\n\nChagua hapa chini kuendelea:",
 		"menuReport": "Tuma taarifa ya afya",
 		"menuStatus": "Hali ya taarifa",
@@ -773,7 +833,7 @@ T = {
 		"media": {"image": "Picha", "document": "Hati", "audio": "Ujumbe wa sauti", "video": "Video"},
 		"mediaAdded": lambda what, n: f"*{what} imeambatanishwa*\n\nVitu vilivyoambatanishwa: *{n}*",
 		"mediaRefused": "Aina hii ya faili haiwezi kuongezwa kwenye taarifa. Tafadhali tuma picha, video, ujumbe wa sauti au PDF.",
-		"mediaNotSaved": lambda ref, n: f"Taarifa *{ref}* imehifadhiwa, lakini faili {n} hazikuweza kuongezwa. Kila faili lisizidi MB 10.",
+		"mediaNotSaved": lambda ref, n: f"Taarifa *{ref}* imehifadhiwa, lakini faili {n} hazikuweza kuongezwa. Tafadhali zitume tena, au uwape wafanyakazi wa KRCS watakaowasiliana nawe.",
 		"moreOrReview": "_Unaweza kuongeza picha, hati au ujumbe wa sauti zaidi, au bonyeza *Endelea kukagua*._",
 		"skip": "Ruka",
 		"more": "Zaidi",
@@ -910,9 +970,13 @@ T = {
 		"clinicalBoundary": "Siwezi kuthibitisha ugonjwa wa mtu, wala kushauri kuhusu dawa au vipimo vyake. Mhudumu wa afya anahitaji "
 		"kumchunguza mtu huyo, kwa hivyo tafadhali mpeleke kituo cha afya kilicho karibu.",
 		"privacyNotice": "*Faragha yako*\n\nKenya Red Cross hukusanya unachotuma hapa ili kugundua na kukabili milipuko ya magonjwa. "
-		"Nambari, jina na taarifa yako huhifadhiwa Kenya na huonekana kwa wafanyakazi wa KRCS walioidhinishwa pekee. WhatsApp (Meta) "
-		f"hubeba ujumbe huu na kuuchakata nje ya Kenya. Andika *FARAGHA* wakati wowote kujua haki zako, au piga *{HOTLINE}*.\n\n"
-		"Je, unakubali?",
+		"Kwa sasa, taarifa za jamii zinapokelewa kutoka Dadaab na Kalobeyei pekee. "
+		"Nambari, jina na taarifa yako huhifadhiwa Kenya na huonekana kwa wafanyakazi wa KRCS walioidhinishwa pekee. Ikiwa WhatsApp "
+		"haitushirikishi nambari yako, tunaweza kukuomba ili mhudumu wa afya awasiliane nawe kuhusu taarifa yako. Unaweza kuruka hili. "
+		"WhatsApp (Meta) "
+		f"hubeba ujumbe huu na kuuchakata nje ya Kenya. Andika *FARAGHA* wakati wowote kujua haki zako, au piga *{HOTLINE}*.",
+		"privacyAgreeAsk": "Je, unakubali?",
+		"privacyPolicy": lambda url: f"Sera yetu ya faragha: {url}",
 		"privacyAgree": "Nakubali",
 		"privacyDecline": "Sikubali",
 		"privacyDeclined": f"Hatujapokea taarifa. Bado unaweza kuripoti kwa kupiga *{HOTLINE}* _(bure)_ au kumwambia Mhudumu wako "

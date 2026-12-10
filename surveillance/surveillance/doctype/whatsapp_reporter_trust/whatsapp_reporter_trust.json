@@ -1,0 +1,82 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-10 10:00:00.000000",
+ "description": "5e: WhatsApp senders the desk marked as having sent false reports (Mark as false report on a Case Report). From the second, their reports go to the Review Queue. Senders are kept by pseudonym only.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sender_ref",
+  "false_reports",
+  "manual_review",
+  "column_break_trust",
+  "false_report_list",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "sender_ref",
+   "fieldtype": "Data",
+   "label": "Sender Reference",
+   "reqd": 1,
+   "unique": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "The pseudonym of the WhatsApp number or ID, as in the WhatsApp logs."
+  },
+  {
+   "fieldname": "false_reports",
+   "fieldtype": "Int",
+   "label": "False Reports",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "manual_review",
+   "fieldtype": "Check",
+   "label": "Send Reports to Manual Review",
+   "in_list_view": 1,
+   "description": "Set automatically from 2 false reports. The desk can clear or set it."
+  },
+  {
+   "fieldname": "column_break_trust",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "false_report_list",
+   "fieldtype": "Small Text",
+   "label": "Reports Marked False",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Surveillance",
+ "name": "WhatsApp Reporter Trust",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "sender_ref"
+}

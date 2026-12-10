@@ -19,6 +19,7 @@ from surveillance.whatsapp.conversation.core import (
 	sub_county_label,
 	t,
 )
+from surveillance.whatsapp.conversation import questions
 from surveillance.whatsapp.extract import find_symptoms
 from surveillance.whatsapp.messages import LIMITS, menu, text
 
@@ -92,6 +93,7 @@ def new_draft(s):
 		description=None,
 		extraction=None,
 		followups=[],
+		answers={},  # 6a: added questions, key -> answer (None: skipped)
 	)
 
 
@@ -127,13 +129,13 @@ STEPS = [
 
 # Where "back" goes from each report state: None = the previous step, a name = that state.
 # Review, edit and done handle "back" themselves.
-BACK_TO = {
+BACK_TO = questions.BackTo({
 	**{sid: None for sid, _ in STEPS},
 	"r_symptoms_more": "r_symptoms",
 	"r_place_gps": "r_place",
 	"r_place_name": "r_place",
 	"r_onset_date": "r_onset",
-}
+})
 
 
 def step_back(s, ctx):
@@ -152,7 +154,7 @@ def step_back(s, ctx):
 def active_steps(s, ctx, editable=False):
 	"""The steps that apply, in order. `editable` keeps the region and sub-county a pin gave, for Edit."""
 	cat = ctx.data.catalog()
-	steps = [sid for sid, when in STEPS if not when or when(s, ctx, cat)]
+	steps = questions.arrange(s, ctx, [sid for sid, when in STEPS if not when or when(s, ctx, cat)])
 	if area_locked(s):
 		steps = [sid for sid in steps if sid not in ("r_region", "r_subcounty")]
 	if not s.staff:
@@ -349,6 +351,8 @@ def step_name(s, sid):
 		"r_place": f["place"],
 		"r_extra": f["extra"],
 	}
+	if sid.startswith(questions.PREFIX):
+		return sid[len(questions.PREFIX) :].replace("_", " ").capitalize()
 	return names.get(sid, sid)
 
 
@@ -383,7 +387,20 @@ def missing_steps(s, ctx):
 		"r_subcounty": d.sub_county,
 		"r_place": not place_missing(s, ctx),
 	}
-	return [sid for sid in active_steps(s, ctx) if sid in filled and not filled[sid] and sid not in waiting]
+	required = set(filled)
+	filled.update(r_age=d.age_group, r_exposure=d.animal_exposure)  # optional unless the desk makes them required (6a)
+	steps = active_steps(s, ctx)
+	added = questions.missing_added(s, ctx, steps)
+	out = []
+	for sid in steps:
+		if sid in waiting:
+			continue
+		need = questions.required_override(ctx, sid)
+		if sid in filled and not filled[sid] and (sid in required if need is None else need):
+			out.append(sid)
+		elif sid in added:
+			out.append(sid)
+	return out
 
 
 def deaths_needed(s):

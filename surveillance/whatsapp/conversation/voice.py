@@ -17,6 +17,7 @@ in the form) or "question" (the Ask screen).
 import re
 from datetime import datetime
 
+from surveillance.whatsapp.conversation import area
 from surveillance.whatsapp.conversation.core import (
 	EAT,
 	MIN,
@@ -137,25 +138,26 @@ class RVoiceWait(State):
 	Typed words are kept and read together with the transcript (3h)."""
 
 	def prompt(self, s, ctx):
+		tip = f"\n_{area.photo_tip(s, ctx)}_"  # 6g
 		if s.draft.latitude is None:
-			return [location_request(t(s)["voiceWaitPlace"])]
-		return [text(t(s)["voiceWaitPhoto"])]
+			return [location_request(t(s)["voiceWaitPlace"] + tip)]
+		return [text(t(s)["voiceWaitPhoto"] + tip)]
 
 	def on(self, s, inp, choice, ctx):
 		if inp["type"] == "location":
 			set_place(s, inp, ctx)
-			return quiet(text(t(s)["voicePlaceSaved"]))
+			return quiet(text(f"{t(s)['voicePlaceSaved']}\n_{area.photo_tip(s, ctx)}_"))
 		if inp["type"] == "media":
 			s.draft.media.append(to_media(inp))
 			if inp.get("caption"):
-				s.draft.notes.append(inp["caption"][:1000])
+				s.draft.notes.append(inp["caption"])
 			return quiet(text(t(s)["voicePhotoSaved"]))
 		if inp["type"] == "text" and len(normalize(inp.get("text"))) >= 3:
 			if not pending(s):  # read already (it failed): typed words are the description now
 				from surveillance.whatsapp.conversation.free_text import describe
 
 				return describe(s, inp["text"], ctx)
-			_voice(s).typed.append(inp["text"].strip()[:1000])
+			_voice(s).typed.append(inp["text"].strip())
 			return quiet(text(t(s)["voiceTypedAdded"]))
 		return None
 
@@ -214,7 +216,7 @@ def event(s, inp, ctx):
 	the person writing."""
 	from surveillance.whatsapp.conversation.privacy import needs_notice
 
-	if needs_notice(s):
+	if needs_notice(s, ctx):
 		return []
 	if inp["type"] == "voice_abandon":
 		return abandoned(s, inp, ctx)
@@ -247,7 +249,7 @@ def tick(s, note, stage):
 
 def arrived(s, note, inp, ctx):
 	note.status = "failed" if inp.get("failed") else "done"
-	note.text = re.sub(r"\s+", " ", str(inp.get("text") or "")).strip()[:2000]
+	note.text = re.sub(r"\s+", " ", str(inp.get("text") or "")).strip()
 	note.language = inp.get("language")
 	if s.draft:
 		for m in s.draft.media or []:
@@ -343,7 +345,7 @@ def merge(s, note, words, x, ctx):
 	if focus and focus not in values and focus in x["offered"]:
 		values[focus] = x["offered"][focus]  # the answer to the question it was sent for
 	if note.kind == "describe" and not d.description:
-		d.description = words[:1000]
+		d.description = words
 		d.transcribed = True
 		d.free = True
 		d.extraction = AttrDict(

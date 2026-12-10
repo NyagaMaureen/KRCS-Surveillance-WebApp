@@ -19,10 +19,10 @@ from frappe.utils import cint, now_datetime
 from frappe.utils.password import get_encryption_key
 
 from surveillance import chatbot_log
-from surveillance.whatsapp import cbs, data, sessions
+from surveillance.whatsapp import abuse, cbs, data, sessions
 from surveillance.whatsapp.chatbot import ChatbotClient
 from surveillance.whatsapp.client import MediaTooLarge, WhatsAppClient, WhatsAppError
-from surveillance.whatsapp.content import KEYWORDS, T
+from surveillance.whatsapp.content import KEYWORDS, PRIVACY_VERSION, T
 from surveillance.whatsapp.conversation import MEDIA_TYPES, AttrDict, format_phone, handle
 from surveillance.whatsapp.conversation.core import normalize, urgent
 from surveillance.whatsapp.extract import ExtractionClient
@@ -500,7 +500,11 @@ def make_context(st):
 	return SimpleNamespace(
 		data=data,
 		settings=AttrDict(
-			idle_minutes=cint(st.idle_minutes) or 15, welcome_image_url=st.welcome_image_url or None
+			idle_minutes=cint(st.idle_minutes) or 15,
+			welcome_image_url=st.welcome_image_url or None,
+			privacy_version=privacy_version(),  # 6b
+			privacy_policy_url=(st.get("privacy_policy_url") or "").strip() or None,  # 6h
+			service_areas=[x.strip() for x in (st.get("service_areas") or "").splitlines() if x.strip()],  # 6e
 		),
 		now=time.time,
 		knowledge=KnowledgeBase() if cint(st.answer_questions) else None,
@@ -515,11 +519,73 @@ def make_context(st):
 		on_report_stats=log_report_stats,
 		on_chatbot=log_chatbot,
 		on_escalate=on_escalate,
+		on_staff_session=on_staff_session,  # 6i
+		on_abuse=abuse.on_abuse,  # 5f
 		log_error=lambda title: frappe.log_error(title=title),
 	)
 
 
-def on_submit(report, session, media, extraction=None):
+def privacy_version():
+	"""6b: the version people agreed to. Editing the notice in the desk (WhatsApp Message) changes it, so everyone is
+	asked again; with the built-in wording it is content.PRIVACY_VERSION."""
+	import hashlib
+
+	custom = data.messages()
+	words = "\n".join(
+		(custom.get(k) or {}).get(lang) or "" for k in ("privacy_notice", "privacy_full") for lang in ("en", "sw")
+	)
+	if not words.strip():
+		return PRIVACY_VERSION
+	return f"{PRIVACY_VERSION}+{hashlib.sha1(words.encode()).hexdigest()[:8]}"
+
+
+def on_staff_session(session, staff, event, reason=None):
+	"""6i: a staff session opened by typing the number on a KRCS account. Logged, and the staff member emailed each
+	time, since the check shows the number is theirs, not that they hold the phone. Returns the log's name."""
+	log = "WhatsApp Staff Session"
+	if event == "ended":
+		name = (session.typed_staff or {}).get("log")
+		if name and frappe.db.exists(log, name):
+			frappe.db.set_value(log, name, {
+				"status": "Ended", "ended_on": now_datetime(),
+				"end_reason": {"end": "Typed end", "idle": "10 minutes without a message", "desk": "Ended by the desk"}.get(
+					reason, reason or "Ended"),
+			})  # fmt: skip
+			frappe.db.commit()  # nosemgrep
+		return name
+	doc = frappe.get_doc(
+		{
+			"doctype": log,
+			"user": staff["user"],
+			"staff_number": "+" + str(session.typed_staff.number),
+			"whatsapp_id": session.phone,
+			"status": "Open",
+			"started_on": now_datetime(),
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()  # nosemgrep
+	try:
+		frappe.sendmail(
+			recipients=[staff["user"]],
+			subject="Your KRCS number was used to start a WhatsApp staff session",
+			message=(
+				f"<p>A staff session was started on the KRCS WhatsApp service with the number on your account "
+				f"({frappe.utils.escape_html(format_phone(session.typed_staff.number))}), from another WhatsApp "
+				f"account ({frappe.utils.escape_html(session.phone)}), at {now_datetime():%d %b %Y %H:%M}.</p>"
+				"<p>If this wasn't you, contact the surveillance desk straight away: they can end the session "
+				f"({log} {doc.name}).</p>"
+			),
+		)
+	except Exception:
+		frappe.log_error(title="WhatsApp staff session email could not be sent")
+	return doc.name
+
+
+def on_submit(report, session, media, extraction=None, transcript=None):
+	if session.typed_staff and session.typed_staff.get("log"):  # 6i: what was done in the session
+		log = session.typed_staff["log"]
+		done = frappe.db.get_value("WhatsApp Staff Session", log, "activity") or ""
+		frappe.db.set_value("WhatsApp Staff Session", log, "activity", f"{done}\nSent {report['name']}".strip())
 	frappe.enqueue(
 		"surveillance.whatsapp.jobs.after_submit",
 		queue="default",
@@ -529,11 +595,52 @@ def on_submit(report, session, media, extraction=None):
 		reporter_role=(session.staff or {}).get("role"),
 		danger_signs=list((extraction or {}).get("danger_signs") or []),
 		lang=session.lang,
+		transcript=transcript_text(report["name"], session, transcript),
 	)
 
 
-def after_submit(report, media, phone, reporter_role=None, danger_signs=None, lang=None):
+def transcript_text(report, session, transcript):
+	"""6j: the conversation that produced the report, redacted. A community member appears by pseudonym."""
+	if not transcript:
+		return None
+	if session.staff:
+		who = f"{session.staff.get('full_name') or session.staff.get('user')} (staff)"
+	else:
+		who = abuse.ref_of(session.phone)  # the same reference as in the logs and the trust score
+	lines = [f"WhatsApp conversation for {report}", f"Reporter: {who}", ""]
+	for row in transcript:
+		at, side, words = row[0], row[1], row[2]
+		when = time.strftime("%d %b %Y %H:%M", time.gmtime((at or 0) + 3 * 3600))  # Nairobi time
+		lines.append(f"[{when}] {'Reporter' if side == 'in' else 'KRCS bot'}: {redact(words)}")
+	return "\n".join(lines)
+
+
+def attach_transcript(report, transcript):
+	"""A private text file on the report, with an Attachments row, so media retention removes it with the rest."""
+	try:
+		f = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"whatsapp-conversation-{report}.txt",
+				"content": transcript.encode(),
+				"is_private": 1,
+				"attached_to_doctype": "Case Report",
+				"attached_to_name": report,
+			}
+		).insert(ignore_permissions=True)
+		doc = frappe.get_doc("Case Report", report)
+		doc.append("attachments", {"attachment_type": "Attachment", "file": f.file_url,
+			"text_content": "WhatsApp conversation (redacted)"})  # fmt: skip
+		doc.save(ignore_permissions=True)
+		frappe.db.commit()  # nosemgrep
+	except Exception:
+		frappe.log_error(title=f"WhatsApp conversation could not be attached to {report}")
+
+
+def after_submit(report, media, phone, reporter_role=None, danger_signs=None, lang=None, transcript=None):
 	failed = attach_media(report, media) if media else 0
+	if transcript:
+		attach_transcript(report, transcript)
 	if failed:
 		tell_reporter_media_failed(report, phone, failed, lang)
 	if cbs.writes_back(report):  # a community report: CBS escalates it (cbs.py)
@@ -671,13 +778,16 @@ def notify_desk(report, phone, reporter_role=None, danger_signs=None):
 			"longitude",
 			"affected_count",
 			"reporter_name",
+			"phone_number",
 		],
 		as_dict=True,
 	)
 	region = frappe.db.get_value("Region", r.region, "region_name") or r.region
 	where = ", ".join(x for x in (r.location_name, region) if x)
 	pin = f" https://maps.google.com/?q={r.latitude},{r.longitude}" if r.latitude is not None else ""
-	who = f"{r.reporter_name}{f' ({reporter_role})' if reporter_role else ''} {format_phone(phone)}"
+	# The number on the report: for a WhatsApp username user, the one they typed (1j), or none.
+	number = format_phone(r.phone_number.lstrip("+")) if r.phone_number else "(no number: WhatsApp username)"
+	who = f"{r.reporter_name}{f' ({reporter_role})' if reporter_role else ''} {number}"
 	params = [
 		r.name,
 		(r.symptom_tags or "—")[:200],

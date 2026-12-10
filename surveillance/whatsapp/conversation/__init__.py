@@ -43,7 +43,7 @@ This package does not import frappe: everything it needs comes in through `ctx`
 """
 
 from surveillance.whatsapp import content as C
-from surveillance.whatsapp.conversation import router, understand, voice
+from surveillance.whatsapp.conversation import area, conduct, identity, router, transcript, understand, voice
 from surveillance.whatsapp.conversation.ask import Ask, RNotReport
 from surveillance.whatsapp.conversation.core import (
 	MEDIA_TYPES,
@@ -129,8 +129,18 @@ __all__ = [
 def handle(s, inp, ctx):
 	"""Answer one incoming message. Returns the messages to send; never raises."""
 	try:
+		had = bool(s.draft)
+		if had:
+			transcript.heard(s, inp, ctx)
 		first = understand.hazards(s, inp)  # a flood, fire, violence or missing person: the hotline first (4d)
-		return [*first, *dispatch(s, inp, ctx)]
+		out = [*first, *dispatch(s, inp, ctx)]
+		if area.outside(s, ctx):  # 6e: a community report from outside the service area
+			out = [*first, *area.decline(s, ctx)]
+		if s.draft:
+			if not had:  # the message that started the report
+				transcript.heard(s, inp, ctx)
+			transcript.said(s, out, ctx)
+		return out
 	except Exception:
 		if getattr(ctx, "log_error", None):
 			ctx.log_error("WhatsApp conversation failed")
@@ -167,6 +177,7 @@ def dispatch(s, inp, ctx):
 	if inp["type"] == "reaction":  # the webhook drops these; never answered
 		return []
 	if inp["type"] in voice.EVENTS:  # from the background, not the person: last_active stays as it is
+		identity.touch(s, ctx)  # 6i: waiting for their own voice note doesn't count as idle
 		return voice.event(s, inp, ctx)
 	now = ctx.now()
 	previous_active = s.last_active
@@ -179,8 +190,13 @@ def dispatch(s, inp, ctx):
 		if s.draft and s.state != "resume":
 			s.resume_state = s.state
 		return enter(s, "privacy", ctx)
-	if needs_notice(s) and s.state != "privacy":
+	if needs_notice(s, ctx) and s.state != "privacy":
 		return notice_gate(s, inp, ctx, previous_active, dispatch)
+	if s.state == "ask_number":  # 1j: WhatsApp gave no number; the held message is answered after this
+		return identity.number_gate(s, inp, ctx, dispatch)
+	if why := identity.session_over(s, kw, now, ctx):  # 6i: *end*, 10 minutes idle, or ended by the desk
+		return identity.end_session(s, why, ctx)
+	identity.touch(s, ctx)
 
 	if s.staff and not staff_still_valid(s, ctx):
 		reassigned, s.staff_reassigned = s.staff_reassigned, None
@@ -237,6 +253,8 @@ def dispatch(s, inp, ctx):
 	if emoji_only(inp) and not resolve_choice(st.options(s, ctx), inp, s.shown):
 		# A short line and the current question only, not the "didn't understand" reply and a whole screen.
 		return [text(t(s)["emojiOnly"]), *st.prompt(s, ctx)[-1:]]
+	if conduct.abusive(inp):  # 5f: a calm reply and the same question; nothing is taken from it
+		return conduct.respond(s, inp, ctx, st)
 	if not urgent(inp) and (answered := router.question_in_a_step(s, inp, ctx)):
 		return answered
 	choice = resolve_choice(st.options(s, ctx), inp, s.shown)

@@ -12,7 +12,7 @@ import requests
 
 GRAPH = "https://graph.facebook.com"
 TIMEOUT = 30
-MAX_MEDIA_BYTES = 10 * 1024 * 1024  # the same limit as the web form
+MAX_MEDIA_BYTES = 100 * 1024 * 1024  # 5c: only Meta's own limit (documents, the largest, are up to 100 MB)
 
 
 # Meta errors worth one more try a moment later: 1 and 2 are temporary API errors, 131000 is "something went
@@ -109,8 +109,21 @@ class WhatsAppClient:
 		return f.content, meta.get("mime_type")
 
 
+def is_number(value):
+	"""A phone number as Meta sends it (digits, maybe a leading +), not a username user's ID such as "KE.1645…"."""
+	return bool(re.fullmatch(r"\+?\d{6,15}", str(value or "").strip()))
+
+
+def sender_of(m):
+	"""1i: the number in "from", or, for someone with a WhatsApp username who hides it, the business-scoped user ID
+	in "from_user_id" (e.g. "KE.1645…"). The session, the inbox lock and the pseudonym all use this."""
+	return m.get("from") or m.get("from_user_id")
+
+
 def to_payload(to, msg):
-	base = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to}
+	# 1i: someone who set a WhatsApp username may have no number; their business-scoped user ID goes in "recipient".
+	address = {"to": to} if is_number(to) else {"recipient": to}
+	base = {"messaging_product": "whatsapp", "recipient_type": "individual", **address}
 	frame = {
 		**({"header": {"type": "text", "text": msg["header"]}} if msg.get("header") else {}),
 		"body": {"text": msg.get("body")},
@@ -174,27 +187,44 @@ def verify_signature(raw_body, header, app_secret):
 	return hmac.compare_digest(header[7:], expected)
 
 
-def parse_webhook(body):
-	"""Incoming messages as {id, from, name, timestamp, input}. Status updates (sent/delivered/read) are ignored."""
+def parse_webhook(body, on_error=None):
+	"""Incoming messages as {id, from, user_id, name, timestamp, input}. Status updates are read by parse_statuses.
+	A message that can't be read goes to on_error(message, exception) and is skipped, so one bad message never fails
+	the others; without on_error it raises."""
 	events = []
 	for entry in (body or {}).get("entry") or []:
 		for change in entry.get("changes") or []:
 			v = change.get("value") or {}
 			if not v.get("messages"):
 				continue
-			names = {c.get("wa_id"): (c.get("profile") or {}).get("name") for c in v.get("contacts") or []}
+			names = {}
+			for c in v.get("contacts") or []:
+				name = (c.get("profile") or {}).get("name")
+				for key in (c.get("wa_id"), c.get("user_id")):
+					if key:
+						names[key] = name
 			for m in v["messages"]:
-				events.append(
-					{
-						"id": m["id"],
-						"from": m["from"],
-						"name": names.get(m["from"]),
-						"timestamp": int(m.get("timestamp") or 0),
-						"input": to_input(m),
-					}
-				)
+				try:
+					events.append(to_event(m, names))
+				except Exception as e:
+					if on_error is None:
+						raise
+					on_error(m, e)
 	return events
 
+
+def to_event(m, names):
+	sender = sender_of(m)
+	if not sender or not m.get("id"):
+		raise ValueError("WhatsApp message without a sender or an ID")
+	return {
+		"id": m["id"],
+		"from": sender,
+		"user_id": m.get("from_user_id"),
+		"name": names.get(sender) or names.get(m.get("from_user_id")),
+		"timestamp": int(m.get("timestamp") or 0),
+		"input": to_input(m),
+	}
 
 def parse_statuses(body):
 	"""Delivery updates for messages we sent, as {id, status, recipient, timestamp, errors}."""
@@ -202,7 +232,7 @@ def parse_statuses(body):
 		{
 			"id": x.get("id"),
 			"status": x.get("status"),
-			"recipient": x.get("recipient_id"),
+			"recipient": x.get("recipient_id") or x.get("recipient_user_id"),
 			"timestamp": int(x.get("timestamp") or 0),
 			"errors": [
 				{"code": e.get("code"), "title": e.get("title") or e.get("message")}

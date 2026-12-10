@@ -54,7 +54,12 @@
   "cbs_project",
   "column_break_cbs",
   "cbs_writeback_email",
-  "cbs_writeback_password"
+  "cbs_writeback_password",
+  "service_section",
+  "service_areas",
+  "privacy_policy_url",
+  "column_break_service",
+  "heads_up_after"
  ],
  "fields": [
   {
@@ -358,12 +363,41 @@
    "fieldname": "cbs_writeback_password",
    "fieldtype": "Password",
    "label": "CBS Account Password"
+  },
+  {
+   "fieldname": "service_section",
+   "fieldtype": "Section Break",
+   "label": "Service Area and Safeguards"
+  },
+  {
+   "fieldname": "service_areas",
+   "fieldtype": "Small Text",
+   "label": "Community Service Areas",
+   "description": "6e: sub-counties community reports are taken from, one per line (e.g. Dadaab, Kalobeyei). Empty: everywhere. Staff keep their assigned areas."
+  },
+  {
+   "fieldname": "privacy_policy_url",
+   "fieldtype": "Data",
+   "label": "Privacy Policy URL",
+   "options": "URL",
+   "description": "6h: shown in the privacy notice and the reply to PRIVACY. Empty: left out."
+  },
+  {
+   "fieldname": "column_break_service",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "heads_up_after",
+   "fieldtype": "Int",
+   "label": "Heads-up After (messages an hour)",
+   "default": "100",
+   "description": "5a: the desk is emailed once an hour when one community number or WhatsApp ID sends more than this. Nothing is blocked automatically. 0 turns it off."
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-10 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Surveillance",
  "name": "WhatsApp Settings",

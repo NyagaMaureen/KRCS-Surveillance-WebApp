@@ -9,15 +9,19 @@ from surveillance.whatsapp.conversation.core import (
 	format_phone,
 	go,
 	home,
+	is_number,
+	lookup_staff,
 	normalize,
 	normalize_phone,
 	quiet,
 	ref_from,
+	staff_number,
 	region_label,
 	stay,
 	t,
 	urgent,
 )
+from surveillance.whatsapp.conversation.identity import try_staff_number
 from surveillance.whatsapp.conversation.report import begin_report, seed_report, start_report, verify_staff
 from surveillance.whatsapp.conversation.status import one_report, recent_reports, report_status
 from surveillance.whatsapp.conversation.steps import choose, progress
@@ -97,16 +101,21 @@ class NotStaff(State):
 		]
 
 	def prompt(self, s, ctx):
+		if s.staff_held or not is_number(s.phone):
+			return [choose(s, t(s)["staffNumberAsk"], self.options(s, ctx))]
 		return [choose(s, t(s)["notStaff"](format_phone(normalize_phone(s.phone))), self.options(s, ctx))]
 
 	def on(self, s, inp, choice, ctx):
 		if choice == "community":
 			s.mode = "community"
+			s.staff_held = None  # a staff draft is not carried into a community report
 			return start_report(s, ctx) if s.lang else go("lang")
 		if choice == "help":
 			return go("help")
 		if choice == "back":
 			return go("welcome")
+		if inp["type"] == "text":
+			return try_staff_number(s, inp["text"], ctx)
 		return None
 
 
@@ -162,7 +171,7 @@ class Menu(State):
 	def prompt(self, s, ctx):
 		s.draft = None
 		s.editing = False
-		s.staff = AttrDict.wrap(ctx.data.find_staff(s.phone))
+		s.staff = AttrDict.wrap(lookup_staff(s, ctx))
 		if not s.staff:
 			s.mode = None
 			s.state = "not_staff"
@@ -170,7 +179,7 @@ class Menu(State):
 		if s.staff.region:
 			s.staff.region_label = region_label(s.staff.region, ctx)
 		body = (
-			t(s)["staffVerified"](s.staff, format_phone(normalize_phone(s.phone)))
+			t(s)["staffVerified"](s.staff, format_phone(staff_number(s)))
 			if s.greet
 			else t(s)["portal"]
 		)
@@ -312,7 +321,7 @@ class StaffCheck(State):
 def find_staff_safely(s, ctx):
 	"""None when the lookup fails as well as when there is no match; the failure goes to the Error Log."""
 	try:
-		return ctx.data.find_staff(s.phone)
+		return lookup_staff(s, ctx)
 	except Exception:
 		if getattr(ctx, "log_error", None):
 			ctx.log_error("WhatsApp staff check failed")

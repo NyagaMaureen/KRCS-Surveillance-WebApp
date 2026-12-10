@@ -17,9 +17,10 @@ from surveillance.whatsapp.conversation.core import (
 	_call,
 	go,
 	home,
+	lookup_staff,
 	normalize,
-	normalize_phone,
 	quiet,
+	sender_ref,
 	split_text,
 	t,
 )
@@ -27,7 +28,7 @@ from surveillance.whatsapp.conversation.free_text import describe
 from surveillance.whatsapp.conversation.report import begin_report, report_from_question, seed_report
 from surveillance.whatsapp.conversation.steps import choose, first_missing, missing_steps
 from surveillance.whatsapp.messages import menu, text
-from surveillance.whatsapp.redact import pseudonym, redact
+from surveillance.whatsapp.redact import redact
 
 # Shown, as in the app. A trusted-website answer (trusted_source) is also passed to the desk, as the Knowledge Base
 # marks it escalated. Anything else is not shown and is passed to the desk: no answer (not_found) and approved
@@ -46,14 +47,14 @@ def _ask_options(s, ctx):
 def _asker(s, ctx):
 	"""The staff record behind this number, whether or not they went through the staff portal: a CHP who taps
 	"Ask a question" on the welcome screen still gets CHP guidance. None for a community member."""
-	return s.staff or AttrDict.wrap(ctx.data.find_staff(s.phone))
+	return s.staff or AttrDict.wrap(lookup_staff(s, ctx))
 
 
 def _user_ref(staff, s, ctx):
 	"""Staff by login. A community member's number stays in Frappe: they are a pseudonym."""
 	if staff:
 		return staff.user
-	return pseudonym(normalize_phone(s.phone), getattr(ctx, "pseudonym_key", None))
+	return sender_ref(s, ctx)
 
 
 def _is_question(inp, ctx):
@@ -231,7 +232,7 @@ def ask_question(s, question, ctx, intent=None, stay=False):
 			user=staff.user if staff else None,
 			public_ref=None if staff else req["user_ref"],
 			# Follow-up questions ("and for children?") are read with the previous ones (knowledge_base.ask).
-			conversation_id=pseudonym(normalize_phone(s.phone), getattr(ctx, "pseudonym_key", None)),
+			conversation_id=sender_ref(s, ctx),
 			request_id=req["request_id"],
 		)
 	except Exception as e:
