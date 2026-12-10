@@ -6,6 +6,7 @@ Graph API reference: https://developers.facebook.com/docs/whatsapp/cloud-api
 import hashlib
 import hmac
 import re
+import time
 
 import requests
 
@@ -14,8 +15,25 @@ TIMEOUT = 30
 MAX_MEDIA_BYTES = 10 * 1024 * 1024  # the same limit as the web form
 
 
+# Meta errors worth one more try a moment later: 1 and 2 are temporary API errors, 131000 is "something went
+# wrong", and 190 (Authentication Error) has been seen for a few seconds with a token that then works again.
+TRANSIENT_CODES = {1, 2, 190, 131000}
+RETRY_DELAY = 2  # seconds
+
+
 class WhatsAppError(Exception):
-	pass
+	def __init__(self, message, status=None, code=None, subcode=None, trace_id=None):
+		super().__init__(message)
+		self.status, self.code, self.subcode, self.trace_id = status, code, subcode, trace_id
+
+	@property
+	def transient(self):
+		return (self.status or 0) >= 500 or self.code in TRANSIENT_CODES
+
+	@property
+	def auth(self):
+		"""Meta refused the access token: expired (subcode 463), invalidated (460) or wrong (467)."""
+		return self.code == 190 or self.status == 401
 
 
 class MediaTooLarge(WhatsAppError):
@@ -29,15 +47,36 @@ class WhatsAppClient:
 		self.s = requests.Session()
 		self.s.headers["Authorization"] = f"Bearer {access_token}"
 
-	def post(self, body):
+	def post(self, body, retry=True):
+		"""One retry, RETRY_DELAY later, when Meta says the failure is temporary or the connection was never made.
+		Not after a read timeout: Meta may have sent that message already."""
+		try:
+			return self._post(body)
+		except WhatsAppError as e:
+			if not (retry and e.transient):
+				raise
+		except requests.ConnectionError:
+			if not retry:
+				raise
+		time.sleep(RETRY_DELAY)
+		return self._post(body)
+
+	def _post(self, body):
 		r = self.s.post(f"{self.base}/{self.phone_number_id}/messages", json=body, timeout=TIMEOUT)
 		if not r.ok:
 			try:
 				e = r.json().get("error") or {}
 			except ValueError:
 				e = {}
+			code, subcode, trace_id = e.get("code"), e.get("error_subcode"), e.get("fbtrace_id")
 			raise WhatsAppError(
-				f"WhatsApp API {r.status_code} (code {e.get('code', '?')}): {e.get('message') or r.reason}"
+				f"WhatsApp API {r.status_code} (code {code if code is not None else '?'}"
+				f"{f', subcode {subcode}' if subcode else ''}): {e.get('message') or r.reason}"
+				f"{f' [fbtrace_id {trace_id}]' if trace_id else ''}",
+				status=r.status_code,
+				code=code,
+				subcode=subcode,
+				trace_id=trace_id,
 			)
 		return r.json()
 
@@ -45,14 +84,15 @@ class WhatsAppClient:
 		return self.post(to_payload(to, msg))
 
 	def mark_read(self, message_id):
-		"""Blue ticks plus a typing indicator until the reply arrives."""
+		"""Blue ticks plus a typing indicator until the reply arrives. Not retried: the reply matters more."""
 		return self.post(
 			{
 				"messaging_product": "whatsapp",
 				"status": "read",
 				"message_id": message_id,
 				"typing_indicator": {"type": "text"},
-			}
+			},
+			retry=False,
 		)
 
 	def download_media(self, media_id):
@@ -176,6 +216,14 @@ def parse_statuses(body):
 
 
 def to_input(m):
+	inp = _to_input(m)
+	ctx = m.get("context") or {}
+	if ctx.get("forwarded") or ctx.get("frequently_forwarded"):
+		inp["forwarded"] = True  # Step 4l: a forwarded message is someone else's words, flagged for the desk
+	return inp
+
+
+def _to_input(m):
 	kind = m.get("type")
 	if kind == "text":
 		return {"type": "text", "text": (m.get("text") or {}).get("body", "")}
@@ -187,6 +235,8 @@ def to_input(m):
 			if r
 			else {"type": "unsupported", "raw": i.get("type")}
 		)
+	if kind == "reaction":  # a long-press emoji on one of our messages: nothing to answer
+		return {"type": "reaction", "emoji": (m.get("reaction") or {}).get("emoji")}
 	if kind == "button":  # quick-reply button on a template message
 		b = m.get("button") or {}
 		return {"type": "reply", "id": b.get("payload"), "title": b.get("text")}

@@ -87,6 +87,10 @@ def new_session(phone):
 		seed=None,  # a report typed outside the report flow: {text, extraction}
 		privacy_version=None,  # the privacy notice this number agreed to
 		held=None,  # the message waiting for that answer: {inp, state, last_active}
+		staff_check=None,  # a draft kept while the staff account can't be confirmed: {user, state}
+		nudged=False,  # the last message was "hi" or "menu" mid-report and got the reminder
+		voice=None,  # voice notes being read in the background (voice.py)
+		version=0,  # bumped on every save (sessions.py), so a stale worker can't overwrite newer answers
 	)
 
 
@@ -100,6 +104,11 @@ def stay(*say):
 
 def quiet(*say):
 	return {"say": list(say)}
+
+
+def invalid(*say):
+	"""A step's "please type a number" reply: the message is read as a whole first (understand.not_understood)."""
+	return {"say": list(say), "invalid": True}
 
 
 def run(s, res, ctx):
@@ -146,8 +155,29 @@ def urgent(inp):
 	return inp["type"] == "text" and bool(set(normalize(inp.get("text")).split()) & C.KEYWORDS["emergency"])
 
 
+YES_EMOJI = set("\U0001f44d\u2705\U0001f44c\u2714\u2611")  # thumbs up, check marks, OK hand
+YES_WORDS = ("ok", "okay", "okey", "k", "sawa", "poa")
+EMOJI_NOISE = re.compile(r"[\U0001f3fb-\U0001f3ff\ufe0e\ufe0f\u200d\s]")  # skin tones, variation selectors, joiners
+
+
+def emoji_only(inp):
+	"""A message of emoji (or a sticker) with no words or digits."""
+	if inp["type"] == "unsupported":
+		return inp.get("raw") == "sticker"
+	if inp["type"] != "text":
+		return False
+	raw = (inp.get("text") or "").strip()
+	return bool(raw) and not re.search(r"\w", raw) and any(ord(ch) > 0x2000 for ch in raw)
+
+
+def _yes_emoji(raw):
+	chars = EMOJI_NOISE.sub("", raw)
+	return bool(chars) and all(ch in YES_EMOJI for ch in chars)
+
+
 def resolve_choice(options, inp, shown=()):
-	"""A tap matches by id; a typed number matches the rows last shown; typed text matches a title or alias."""
+	"""A tap matches by id; a typed number matches the rows last shown; typed text matches a title or alias.
+	A thumbs-up or check mark, and "ok" or "sawa" when nothing else matches, count as yes where an option takes yes."""
 	if not options:
 		return None
 	if inp["type"] == "reply":
@@ -159,17 +189,21 @@ def resolve_choice(options, inp, shown=()):
 		oid = shown[int(raw) - 1]
 		if any(o["id"] == oid for o in options):
 			return oid
-	n = normalize(raw)
+	n = normalize(raw) or ("yes" if _yes_emoji(raw) else "")
 	if not n:
 		return None
-	return next(
-		(
-			o["id"]
-			for o in options
-			if normalize(o["title"]) == n or normalize(o.get("full")) == n or n in (o.get("aliases") or [])
-		),
-		None,
-	)
+
+	def match(word):
+		return next(
+			(
+				o["id"]
+				for o in options
+				if normalize(o["title"]) == word or normalize(o.get("full")) == word or word in (o.get("aliases") or [])
+			),
+			None,
+		)
+
+	return match(n) or (match("yes") if n in YES_WORDS else None)
 
 
 def fit(o):
@@ -284,6 +318,22 @@ def _unique(values):
 def whole_number(value):
 	v = re.sub(r"[, ]", "", str(value).strip())
 	return int(v) if re.fullmatch(r"\d{1,6}", v) else None
+
+
+def count_in(value):
+	"""A count typed with other words or punctuation: "4!", "5 people", "watu 3". Only when the message holds one
+	number; "2 or 3" and "10-15" are asked again. Number words count too ("five", "wanne", "kumi na mbili", 4f)."""
+	v = whole_number(value)
+	if v is not None:
+		return v
+	nums = re.findall(r"\d{1,3}(?:,\d{3})+(?!\d)|\d+", str(value or ""))
+	if len(nums) == 1:
+		return whole_number(nums[0])
+	if nums:
+		return None
+	from surveillance.whatsapp.extract import count_words
+
+	return count_words(value)
 
 
 def attached_count(s):

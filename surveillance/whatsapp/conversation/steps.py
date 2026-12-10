@@ -352,9 +352,25 @@ def step_name(s, sid):
 	return names.get(sid, sid)
 
 
+# The draft field each step fills, where a voice note can answer the step (voice.py).
+STEP_FIELD = {
+	"r_name": "reporter_name",
+	"r_category": "category",
+	"r_signal": "signal_type",
+	"r_symptoms": "symptoms",
+	"r_count": "affected_count",
+	"r_age": "age_group",
+	"r_exposure": "animal_exposure",
+	"r_deaths": "deaths_count",
+	"r_onset": "onset_date",
+}
+
+
 def missing_steps(s, ctx):
-	"""Required by Case Report (or by the web form, for sub-county)."""
+	"""Required by Case Report (or by the web form, for sub-county). A step answered by a voice note that is still
+	being read is not missing yet (voice.py)."""
 	d = s.draft
+	waiting = {sid for sid, field in STEP_FIELD.items() if (d.voiced or {}).get(field) == "pending"}
 	filled = {
 		"r_name": d.reporter_name,
 		"r_category": d.category,
@@ -367,7 +383,7 @@ def missing_steps(s, ctx):
 		"r_subcounty": d.sub_county,
 		"r_place": not place_missing(s, ctx),
 	}
-	return [sid for sid in active_steps(s, ctx) if sid in filled and not filled[sid]]
+	return [sid for sid in active_steps(s, ctx) if sid in filled and not filled[sid] and sid not in waiting]
 
 
 def deaths_needed(s):
@@ -384,3 +400,20 @@ def deaths_needed(s):
 
 def first_missing(s, ctx):
 	return next(iter(missing_steps(s, ctx)), "r_review")
+
+
+def progress(s, ctx, sid=None):
+	"""(answered, total) for the report step `sid`, by default where the report is (also while it is paused), or None
+	outside the steps. Step by step: the steps before this one, of those that apply. Free text: the follow-up
+	questions already answered, of those asked plus those still missing, as step_no numbers them."""
+	sid = sid or (s.resume_state if s.state == "resume" else s.state)
+	if not s.draft or sid not in BACK_TO:
+		return None
+	base = BACK_TO[sid] or sid
+	if s.draft.free:
+		missing = missing_steps(s, ctx)
+		asked = list(s.draft.followups or [])
+		total = len(asked) + sum(1 for m in missing if m not in asked)
+		return (sum(1 for q in asked if q not in missing), total) if total else None
+	steps = active_steps(s, ctx)
+	return (steps.index(base), len(steps)) if base in steps else None

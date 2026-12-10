@@ -1,0 +1,112 @@
+{
+ "actions": [],
+ "autoname": "field:phone",
+ "creation": "2026-12-09 12:00:00.000000",
+ "description": "The WhatsApp conversation per number, including an unfinished report. Written by the bot on every message; Redis keeps a copy for speed. Removed after the Session Retention period in WhatsApp Settings, or on a data request.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "phone",
+  "state",
+  "mode",
+  "has_draft",
+  "column_break_session",
+  "last_active",
+  "language",
+  "session_version",
+  "section_break_data",
+  "session_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "WhatsApp Number",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Step",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mode",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Mode",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "has_draft",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Unfinished Report",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_session",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_active",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Last Message",
+   "read_only": 1
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Data",
+   "label": "Language",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Goes up by one on every save. A save based on an older version is refused, so a slow worker can't overwrite newer answers.",
+   "fieldname": "session_version",
+   "fieldtype": "Int",
+   "label": "Version",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_data",
+   "fieldtype": "Section Break",
+   "label": "Session Data"
+  },
+  {
+   "fieldname": "session_json",
+   "fieldtype": "Long Text",
+   "label": "Session (JSON)",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Surveillance",
+ "name": "WhatsApp Session",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

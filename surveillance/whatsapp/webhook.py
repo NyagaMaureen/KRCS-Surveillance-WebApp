@@ -49,6 +49,8 @@ def webhook(**kwargs):
 		return _plain("OK")
 	body = json.loads(raw)
 	for ev in parse_webhook(body):
+		if ev["input"]["type"] == "reaction":  # ignored silently: no job, no session change, no reply
+			continue
 		# SET NX: true only the first time this message ID is seen. make_key adds the site prefix.
 		if frappe.cache.set(frappe.cache.make_key(SEEN.format(ev["id"])), 1, nx=True, ex=DAY):  # nosemgrep
 			queue_message(ev)

@@ -10,6 +10,8 @@ Needs the background workers (bench worker) and Redis to be running.
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from types import SimpleNamespace
 
 import frappe
@@ -20,12 +22,13 @@ from surveillance import chatbot_log
 from surveillance.whatsapp import cbs, data, sessions
 from surveillance.whatsapp.chatbot import ChatbotClient
 from surveillance.whatsapp.client import MediaTooLarge, WhatsAppClient, WhatsAppError
-from surveillance.whatsapp.content import T
+from surveillance.whatsapp.content import KEYWORDS, T
 from surveillance.whatsapp.conversation import MEDIA_TYPES, AttrDict, format_phone, handle
+from surveillance.whatsapp.conversation.core import normalize, urgent
 from surveillance.whatsapp.extract import ExtractionClient
 from surveillance.whatsapp.knowledge import KnowledgeBase
 from surveillance.whatsapp.messages import as_text, sendable, text
-from surveillance.whatsapp.redact import redact
+from surveillance.whatsapp.redact import pseudonym, redact
 from surveillance.whatsapp.transcribe import TranscriptionClient
 
 INBOX = "whatsapp:inbox:{}"
@@ -33,6 +36,10 @@ LOCK = "whatsapp:lock:{}"
 WAITER = "whatsapp:waiter:{}"
 LOCK_SECONDS = 120  # longer than one message can take (chatbot: 2 tries x timeout)
 DAY = 24 * 3600
+# Voice notes (PLAN.md Step 3): the person hears from us at about 2 and 5 minutes while the speech service works,
+# and the job gives up after VOICE_LIMIT. It runs on the long queue, outside the number's lock.
+VOICE_TICKS = ((120, "slow"), (300, "late"))
+VOICE_LIMIT = 15 * 60
 
 ATTACHMENT_TYPES = {"image": "Photo", "audio": "Voice Note"}
 
@@ -53,6 +60,7 @@ ESCALATION_REASONS = {
 	"missing_capability": "Asker lacks access to this answer",
 	"count_disease_unknown": "Disease in the question not recognised",
 	"privacy_request": "Privacy request: pass to the Data Protection Officer",
+	"voice_danger": "Deaths or danger signs in a voice note: report not finished yet",
 }
 
 
@@ -87,22 +95,151 @@ def extraction_client(st):
 	return ExtractionClient(url, st.get_password(token_field, raise_exception=False), timeout=8)
 
 
-def voice_transcriber(st):
-	"""ctx.transcribe when Transcribe Voice Notes is on: POST /transcribe on the speech service in the site config
-	(`stt_url`, `stt_token`), the one surveillance.transcription uses. WhatsApp doesn't ask which language the note is
-	in, so it goes as a note marked "Both" does there: `stt_mixed_language`, default auto. The note stays on the
-	report, attached as usual, with this text on its row, so the background job doesn't transcribe it again."""
-	url = frappe.conf.get("stt_url")
-	if not st.voice_transcription or not url:
+def voice_enabled(st):
+	"""Transcribe Voice Notes is on and the site has a speech service. Off until the word error rate is 25% or
+	better on real CHP voice notes (PLAN.md 3t, AI/ML spec 7.2)."""
+	return bool(st.voice_transcription and frappe.conf.get("stt_url"))
+
+
+def voice_transcriber(st, timeout=None):
+	"""POST /transcribe on the speech service in the site config (`stt_url`, `stt_token`), the one
+	surveillance.transcription uses. WhatsApp doesn't ask which language the note is in, so it goes as a note marked
+	"Both" does there: `stt_mixed_language`, default auto. The note stays on the report, attached as usual, with this
+	text on its row, so the background job doesn't transcribe it again. The clients are made here, so the returned
+	function needs no database and can run in a thread."""
+	if not voice_enabled(st):
 		return None
-	client = TranscriptionClient(url, frappe.conf.get("stt_token"), timeout=cint(st.transcription_timeout) or 45)
+	client = TranscriptionClient(frappe.conf.get("stt_url"), frappe.conf.get("stt_token"), timeout=timeout or VOICE_LIMIT)
 	language = frappe.conf.get("stt_mixed_language") or "auto"
+	wa = whatsapp_client(st)
 
 	def transcribe(inp):
-		content, mime = whatsapp_client(st).download_media(inp["media_id"])
+		content, mime = wa.download_media(inp["media_id"])
 		return client.transcribe(content, mime or inp.get("mime_type"), inp.get("filename"), language)
 
 	return transcribe
+
+
+def queue_transcription(phone, note, at):
+	"""ctx.queue_transcription: the voice note is read by another worker, so this number's next message is answered
+	at once (PLAN.md 3b)."""
+	frappe.enqueue(
+		"surveillance.whatsapp.jobs.transcribe_note",
+		queue="long",
+		timeout=VOICE_LIMIT + 120,
+		phone=phone,
+		note={k: note.get(k) for k in ("media_id", "mime_type", "filename")},
+		at=at,
+	)
+
+
+def push_voice(phone, inp):
+	"""Into the number's inbox like a message, so it is handled under the lock, in order with what they send."""
+	queue_message(
+		{
+			"id": f"voice:{inp.get('media_id') or ''}:{inp['type']}:{inp.get('stage') or ''}",
+			"from": phone,
+			"name": None,
+			"timestamp": int(time.time()),
+			"input": inp,
+			"synthetic": True,
+		}
+	)
+
+
+def transcribe_note(phone, note, at):
+	"""Downloads and transcribes in a thread; meanwhile "still working" at about 2 minutes and "type it or send as
+	is" at about 5, counted from when the voice note was sent (3p, 3q). The words, or a failure, go back through the
+	inbox as a "transcript" message (voice.py)."""
+	mid = note["media_id"]
+	transcribe = voice_transcriber(data.settings())
+	if not transcribe:
+		push_voice(phone, {"type": "transcript", "media_id": mid, "failed": True})
+		return
+	pool = ThreadPoolExecutor(max_workers=1)
+	future = pool.submit(transcribe, note)
+	heard = error = None
+	try:
+		for after, stage in (*VOICE_TICKS, (VOICE_LIMIT, None)):
+			try:
+				heard = future.result(timeout=max(0, at + after - time.time()))
+				break
+			except FutureTimeout:
+				if stage is None:
+					error = "timed out"
+				else:
+					push_voice(phone, {"type": "voice_tick", "media_id": mid, "stage": stage})
+			except Exception as e:
+				error = str(e) or type(e).__name__
+				break
+	finally:
+		pool.shutdown(wait=False)
+	if error:
+		frappe.log_error(title="WhatsApp voice note could not be transcribed", message=error)
+	words, language = (heard.get("text"), heard.get("language")) if isinstance(heard, dict) else (heard, None)
+	if not error and (words or "").strip():
+		push_voice(phone, {"type": "transcript", "media_id": mid, "text": words, "language": language})
+	else:
+		push_voice(phone, {"type": "transcript", "media_id": mid, "failed": True})
+
+
+def on_voice_alert(session, words, danger_signs, deaths):
+	"""ctx.on_voice_alert (3s): deaths or danger signs heard in a voice note go to the desk now, before the report
+	is finished. Sent the way an escalated question is (escalation numbers, else the alert numbers)."""
+	staff = session.staff or {}
+	who = staff.get("full_name") or session.profile_name or "Community member"
+	signs = ", ".join(danger_signs or [])
+	lines = [
+		f"Deaths reported: {deaths}" if deaths else None,
+		f"Danger signs: {signs}" if signs else None,
+		f"{'Voice note transcript' if (session.draft or {}).get('transcribed') else 'Message'}: {words}",
+	]
+	frappe.enqueue(
+		"surveillance.whatsapp.jobs.send_escalation",
+		queue="short",
+		question="\n".join(x for x in lines if x)[:1000],
+		who=who,
+		phone=session.phone,
+		region=staff.get("region_label") or staff.get("region") or (session.draft or {}).get("region"),
+		reason="voice_danger",
+		asked_at=format_time(now_datetime()),
+	)
+
+
+def voice_incomplete_due():
+	"""Every 15 minutes (hooks.py). 3r: a report whose questions after a voice note have gone unanswered for
+	WhatsApp Settings > Voice Incomplete After (hours) is sent to the desk as "incomplete, voice note attached".
+	0, the default, leaves them waiting: KRCS decides. The check itself is made under the number's lock (voice.py)."""
+	hours = cint(data.settings().voice_incomplete_hours)
+	if hours <= 0 or not frappe.db.table_exists(sessions.DOCTYPE):
+		return
+	cutoff = frappe.utils.add_to_date(now_datetime(), hours=-hours)
+	phones = frappe.get_all(
+		sessions.DOCTYPE,
+		filters={"has_draft": 1, "modified": ["<", cutoff], "session_json": ["like", '%"voice": {%']},
+		pluck="name",
+		limit=500,
+	)
+	for phone in phones:
+		push_voice(phone, {"type": "voice_abandon", "hours": hours})
+
+
+def typed_incomplete_due():
+	"""Every 15 minutes (hooks.py). 4o: a community report described in the reporter's own words and then left
+	part-way for WhatsApp Settings > Typed Report Incomplete After (hours) goes to the Review Queue as it is.
+	0, the default, leaves it waiting. Checked again under the number's lock (voice.abandoned)."""
+	hours = cint(data.settings().get("incomplete_hours"))
+	if hours <= 0 or not frappe.db.table_exists(sessions.DOCTYPE):
+		return
+	cutoff = frappe.utils.add_to_date(now_datetime(), hours=-hours)
+	phones = frappe.get_all(
+		sessions.DOCTYPE,
+		filters={"has_draft": 1, "modified": ["<", cutoff], "session_json": ["like", '%"free": true%']},
+		pluck="name",
+		limit=500,
+	)
+	for phone in phones:
+		push_voice(phone, {"type": "voice_abandon", "hours": hours, "typed": True})
 
 
 def record_privacy(phone, event, version, language=None, message_id=None):
@@ -199,41 +336,164 @@ def tell_failed(ev):
 def process_event(ev):
 	st = data.settings()
 	wa = whatsapp_client(st)
-	try:
-		wa.mark_read(ev["id"])  # before the reply, so the typing indicator can't linger after it
-	except Exception:
-		pass
+	synthetic = ev.get("synthetic")  # from a background job (voice notes), not from WhatsApp
+	if not synthetic:
+		try:
+			wa.mark_read(ev["id"])  # before the reply, so the typing indicator can't linger after it
+		except Exception:
+			pass
 	session = sessions.load(ev["from"])
+	before = snapshot(session)
 	if ev.get("name"):
 		session.profile_name = ev["name"]
 	ctx = make_context(st)
-	ctx.message_id = ev.get("id")   # becomes the report's client_ref, so a redelivered message never creates a second report
-	replies = handle(session, ev["input"], ctx)
-	sessions.save(session)
-	send_replies(wa, ev["from"], replies, (T.get(session.lang) or T["en"])["typeNumber"])
+	# becomes the report's client_ref, so a redelivered message never creates a second report
+	ctx.message_id = None if synthetic else ev.get("id")
+	ctx.message_at = ev.get("timestamp") or None  # "yesterday" in a voice note counts from when it was sent
+	inp, missed = ev["input"], (None if synthetic else session.undelivered)
+	if not synthetic:
+		session.undelivered = None
+	strings = T.get(session.lang) or T["en"]
+	if missed and time.time() - (missed.get("at") or 0) > DAY:
+		missed = None  # too old to make sense now
+	if missed and resend_instead(inp):
+		# Their last reply never arrived, so this message ("hello?", "hi") answers nothing they saw: show it again.
+		session.last_active = ctx.now()
+		replies = [text(strings["missedReply"]), *missed["replies"]]
+		logger().info(f"[resend] {len(missed['replies'])} undelivered message(s) to {pseudonym(ev['from'], ctx.pseudonym_key)}")
+	else:
+		replies = handle(session, inp, ctx)
+		if missed and inp["type"] in ("media", "location"):
+			replies = [text(strings["missedReply"]), *missed["replies"], *replies]
+	who = pseudonym(ev["from"], ctx.pseudonym_key)
+	try:
+		sessions.save(session)
+	except sessions.StaleSession:
+		# A worker that took this number after our lock expired saved newer answers. Keep what this message did
+		# (a report is in the database already) but not the session or its replies, which answer an older step.
+		frappe.db.commit()  # nosemgrep
+		logger().warning("[stale] " + json.dumps({"user": who, "msg": ev.get("id"), "version": session.version}))
+		frappe.log_error(title="WhatsApp session changed by another worker; reply dropped")
+		return
+	log_state_change(who, before, session, inp, ev.get("id"))
+	unsent = send_replies(wa, ev["from"], replies, strings["typeNumber"])
+	if unsent:
+		# The session has already moved on to a question they never saw; send it again with their next message.
+		session.undelivered = {"at": (missed or {}).get("at") or time.time(), "replies": unsent}
+		try:
+			sessions.save(session)
+		except sessions.StaleSession:
+			logger().warning("[stale] " + json.dumps({"user": who, "msg": ev.get("id"), "undelivered": len(unsent)}))
+
+
+def snapshot(session):
+	return {
+		"state": session.state,
+		"mode": session.mode,
+		"draft": bool(session.draft),
+		"staff": (session.staff or {}).get("user"),
+		"lang": session.lang,
+	}
+
+
+def log_state_change(who, before, session, inp, message_id):
+	"""1h: one line in logs/whatsapp.log for each message that changes the step, the mode, the draft or the language,
+	so a conversation can be followed later. The number is a pseudonym (redact.pseudonym, as in the Chatbot Query
+	Log); no message text is logged, only its type."""
+	after = snapshot(session)
+	if after == before:
+		return
+	logger().info(
+		"[state] "
+		+ json.dumps(
+			{
+				"user": who,
+				"msg": message_id,
+				"input": inp.get("type"),
+				"from": before["state"],
+				"to": after["state"],
+				"version": session.version,
+				**{
+					k: [before[k], after[k]]
+					for k in ("mode", "draft", "lang")
+					if before[k] != after[k]
+				},
+				**({"staff": "changed" if after["staff"] else "dropped"} if before["staff"] != after["staff"] else {}),
+			}
+		)
+	)
+
+
+def resend_instead(inp):
+	"""Typed text that isn't a command. Commands (privacy, cancel, help, language) and emergencies are handled as
+	usual; a button tap is from a message they did get; media and location are kept and the reply sent after."""
+	if inp["type"] != "text" or urgent(inp):
+		return False
+	kw = normalize(inp.get("text"))
+	return not any(kw in KEYWORDS[k] for k in ("privacy", "cancel", "help", "language"))
 
 
 def send_replies(wa, to, replies, hint):
 	"""In order. A menu Meta refuses goes again as numbered text; if a message can't be sent at all the rest
-	are not sent either, since they would make no sense without it."""
-	for msg in replies:
+	are not sent either, since they would make no sense without it. Returns the messages not sent, from the one
+	that failed on (empty when all went)."""
+	for i, msg in enumerate(replies):
 		for part in sendable(msg, hint=hint):
 			try:
 				wa.send(to, part)
-			except WhatsAppError:
-				if part["kind"] not in ("buttons", "list"):
-					frappe.log_error(title="WhatsApp reply could not be sent")
-					return
+			except WhatsAppError as e:
+				# A refused token refuses the numbered text too.
+				if part["kind"] not in ("buttons", "list") or e.auth:
+					reply_failed(e)
+					return list(replies[i:])
 				frappe.log_error(title="WhatsApp menu refused, sent as text")
 				try:
 					for t in as_text(part, hint=hint):
 						wa.send(to, t)
-				except Exception:
-					frappe.log_error(title="WhatsApp reply could not be sent")
-					return
-			except Exception:
-				frappe.log_error(title="WhatsApp reply could not be sent")
-				return
+				except Exception as e2:
+					reply_failed(e2)
+					return list(replies[i:])
+			except Exception as e:
+				reply_failed(e)
+				return list(replies[i:])
+	return []
+
+
+def reply_failed(error):
+	"""Called inside the except block, so the Error Log keeps the traceback."""
+	if isinstance(error, WhatsAppError) and error.auth:
+		frappe.log_error(title="WhatsApp access token refused by Meta")
+		alert_token_refused(error)
+	else:
+		frappe.log_error(title="WhatsApp reply could not be sent")
+
+
+def alert_token_refused(error):
+	"""Meta refused the token even on the retry, so nothing reaches anyone on WhatsApp, the desk included: email the
+	System Managers, at most once an hour."""
+	key = frappe.cache.make_key("whatsapp:token_alert")
+	if not frappe.cache.set(key, 1, nx=True, ex=3600):  # nosemgrep
+		return
+	try:
+		from frappe.utils.user import get_users_with_role
+
+		recipients = [u for u in get_users_with_role("System Manager") if u not in ("Administrator", "Guest")]
+		if not recipients:
+			return
+		frappe.sendmail(
+			recipients=recipients,
+			subject="WhatsApp replies are failing: Meta refused the access token",
+			message=(
+				"<p>Meta refused the access token in <b>WhatsApp Settings</b> when the bot tried to reply, and again "
+				"on a retry. People writing to the WhatsApp number are not getting answers.</p>"
+				f"<p>Meta said: <code>{frappe.utils.escape_html(str(error))}</code></p>"
+				"<p>It can clear by itself within minutes. If it doesn't, check the token in Meta's Access Token "
+				"Debugger and replace it with a permanent System User token (META_SETUP.md). Replies that failed are "
+				"sent again when each person next writes.</p>"
+			),
+		)
+	except Exception:
+		frappe.log_error(title="WhatsApp token alert email could not be sent")
 
 
 def make_context(st):
@@ -246,7 +506,8 @@ def make_context(st):
 		knowledge=KnowledgeBase() if cint(st.answer_questions) else None,
 		chatbot=chatbot_client(st),
 		extractor=extraction_client(st),
-		transcribe=voice_transcriber(st),
+		queue_transcription=queue_transcription if voice_enabled(st) else None,
+		on_voice_alert=on_voice_alert,
 		pseudonym_key=get_encryption_key(),
 		on_privacy=record_privacy,
 		on_submit=on_submit,

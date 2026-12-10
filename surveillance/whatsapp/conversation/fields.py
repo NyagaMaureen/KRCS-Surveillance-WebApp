@@ -11,7 +11,9 @@ from surveillance.whatsapp.conversation.core import (
 	State,
 	_unique,
 	attached_count,
+	count_in,
 	go,
+	invalid,
 	media_ack,
 	nairobi_date,
 	nav,
@@ -24,7 +26,6 @@ from surveillance.whatsapp.conversation.core import (
 	symptom_labels,
 	t,
 	to_media,
-	whole_number,
 )
 from surveillance.whatsapp.conversation.steps import (
 	_clear_place,
@@ -187,7 +188,7 @@ class RSymptoms(State):
 		if inp["type"] != "text":
 			return None
 		if not add_typed_symptoms(s, inp["text"], ctx):
-			return quiet(text(t(s)["symptomNotFound"]))
+			return invalid(text(t(s)["symptomNotFound"]))
 		s.symptom_group = None
 		return go("r_symptoms_more")
 
@@ -214,7 +215,7 @@ class RSymptomsMore(State):
 
 	def on(self, s, inp, choice, ctx):
 		if not choice and inp["type"] == "text":
-			return stay() if add_typed_symptoms(s, inp["text"], ctx) else quiet(text(t(s)["symptomNotFound"]))
+			return stay() if add_typed_symptoms(s, inp["text"], ctx) else invalid(text(t(s)["symptomNotFound"]))
 		if choice == "done":
 			return go(after(s, "r_symptoms", ctx))
 		if choice == "add":
@@ -243,9 +244,9 @@ class RCount(State):
 			return go(after(s, "r_count", ctx))
 		if inp["type"] != "text":
 			return None
-		v = whole_number(inp["text"])
+		v = count_in(inp["text"])
 		if v is None or not 1 <= v <= 100_000:
-			return quiet(text(t(s)["countInvalid"]))
+			return invalid(text(t(s)["countInvalid"]))
 		s.draft.affected_count = v
 		return go(after(s, "r_count", ctx))
 
@@ -261,11 +262,11 @@ class RDeaths(State):
 		return [choose(s, t(s)["deaths"](n, total), self.options(s, ctx))]
 
 	def on(self, s, inp, choice, ctx):
-		v = 0 if choice == "none" else whole_number(inp["text"]) if inp["type"] == "text" else None
+		v = 0 if choice == "none" else count_in(inp["text"]) if inp["type"] == "text" else None
 		if v is None or not 0 <= v <= 100_000:
 			if inp["type"] != "text":
 				return None
-			return quiet(text(t(s)["deathsInvalid"]))
+			return invalid(text(t(s)["deathsInvalid"]))
 		s.draft.deaths_count = v
 		return go(after(s, "r_deaths", ctx))
 
@@ -447,7 +448,7 @@ class ROnsetDate(State):
 	def on(self, s, inp, choice, ctx):
 		day = parse_date(inp["text"], ctx.now()) if inp["type"] == "text" else None
 		if not day:
-			return quiet(text(t(s)["onsetInvalid"])) if inp["type"] == "text" else None
+			return invalid(text(t(s)["onsetInvalid"])) if inp["type"] == "text" else None
 		s.draft.onset_date = day
 		return go(after(s, "r_onset", ctx))
 
