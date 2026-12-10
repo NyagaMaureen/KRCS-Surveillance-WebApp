@@ -590,13 +590,29 @@ def _general_advice():
 	return [line.strip() for line in (text or "").splitlines() if line.strip()]
 
 
+READ_SECONDS = 60  # the mobile app's own default when Reporter Advice Settings has no value
+
+
+def _read_seconds():
+	"""Seconds the mobile app keeps Confirm locked on the next-steps screen (Reporter Advice Settings; 0 = no wait)."""
+	if not frappe.db.exists("DocType", "Reporter Advice Settings"):
+		return READ_SECONDS
+	# an Int on a Single reads as 0 until saved, which would mean "no wait": unsaved keeps the app's default
+	saved = frappe.db.sql("select value from tabSingles where doctype = %s and field = %s",
+		("Reporter Advice Settings", "read_seconds"))
+	if not saved or saved[0][0] in (None, ""):
+		return READ_SECONDS
+	return min(max(cint(saved[0][0]), 0), 600)
+
+
 @frappe.whitelist()
 def get_reporter_advice(disease=None, user=None):
 	"""What the reporter should do after reporting.
-	-> {disease, diseaseName, steps: [{step, timeframe}], general: [str], fallback}
+	-> {disease, diseaseName, steps: [{step, timeframe}], general: [str], fallback, readSeconds}
 	steps: the approved protocol's steps ticked 'Show to reporters' (no ticks yet: steps for CHPs / community /
 	volunteers). No matching protocol or steps: the unusual-event protocol (fallback = true).
-	general: the lines in Reporter Advice Settings, shown after every report."""
+	general: the lines in Reporter Advice Settings, shown after every report.
+	readSeconds: how long the mobile app keeps Confirm locked so the reporter reads the steps (0 = no wait)."""
 	from surveillance.field_api import advice_steps
 	if not (has_capability("create_reports") or has_capability("receive_tasks") or has_capability(VIEW)):
 		frappe.throw(_("You do not have permission to perform this action."), frappe.PermissionError)
@@ -606,7 +622,7 @@ def get_reporter_advice(disease=None, user=None):
 		steps = advice_steps(approved_for(GENERIC_EVENT))
 	name = frappe.db.get_value("Alert Threshold Config", disease, "disease_name") if disease else None
 	return {"disease": disease or None, "diseaseName": name, "steps": steps, "general": _general_advice(),
-		"fallback": fallback}
+		"fallback": fallback, "readSeconds": _read_seconds()}
 
 
 @frappe.whitelist()
