@@ -1,5 +1,6 @@
 """Starting a report, the review, the duplicate check, editing, saving it and what the reporter sees afterwards."""
 
+import json
 import re
 
 from surveillance.whatsapp import content as C
@@ -26,8 +27,10 @@ from surveillance.whatsapp.conversation.core import (
 	t,
 	to_media,
 )
+from surveillance.whatsapp.conversation import understand
 from surveillance.whatsapp.conversation.free_text import _clip, advice_for, describe, extraction_note
 from surveillance.whatsapp.conversation.status import one_report
+from surveillance.whatsapp.conversation.voice import pending as voice_pending
 from surveillance.whatsapp.conversation.steps import (
 	active_steps,
 	area_locked,
@@ -41,30 +44,6 @@ from surveillance.whatsapp.conversation.steps import (
 )
 from surveillance.whatsapp.extract import extract_report
 from surveillance.whatsapp.messages import text
-
-
-def transcribed(s, inp, ctx):
-	"""The words of a voice note (AI/ML §6.3), which then go the way typed words do. None: the reporter is asked to type.
-	The menu language is not sent: someone reading Kiswahili menus may speak English or a mix, so the service detects
-	it (jobs.voice_transcriber). The words are kept on the note in the draft, so they are saved on its row and
-	the background transcription for officers skips it."""
-	transcribe = getattr(ctx, "transcribe", None)
-	if inp.get("kind") != "audio" or not transcribe:
-		return None
-	try:
-		heard = transcribe(inp) or ""
-	except Exception:
-		if getattr(ctx, "log_error", None):
-			ctx.log_error("WhatsApp voice note could not be transcribed")
-		return None
-	words, language = (heard.get("text") or "", heard.get("language")) if isinstance(heard, dict) else (heard, None)
-	words = words.strip()
-	if len(normalize(words)) < 3:
-		return None
-	for m in s.draft.media or []:
-		if m.get("media_id") == inp.get("media_id"):
-			m["transcript"], m["transcript_language"] = words, language
-	return words
 
 
 class RDescribe(State):
@@ -90,20 +69,38 @@ class RDescribe(State):
 			s.draft.media.append(to_media(inp))
 			if len(normalize(inp.get("caption"))) >= 3:
 				return describe(s, inp["caption"], ctx)
-			words = transcribed(s, inp, ctx)
-			if words:
-				s.draft.transcribed = True
-				res = describe(s, words, ctx)
-				res["say"].insert(0, text(t(s)["heard"](_clip(words, 800))))
-				return res
+			# Voice notes are read in the background when that is on (voice.py), before this step sees them.
 			body = t(s)["describeVoice"] if inp.get("kind") == "audio" else t(s)["describeMedia"]
 			return quiet(choose(s, body, self.options(s, ctx)))
 		if inp["type"] == "location":
 			set_place(s, inp, ctx)
 			return quiet(choose(s, t(s)["describeLocation"], self.options(s, ctx)))
 		if inp["type"] == "text" and len(normalize(inp.get("text"))) >= 3:
-			return describe(s, inp["text"], ctx)
+			return described(s, inp, ctx)
 		return None
+
+
+def described(s, inp, ctx):
+	"""The first message, read as a whole (4d, 4l): flags for the desk, another language passed to a person, and a
+	question asked with the report answered before the report goes on."""
+	from surveillance.whatsapp.conversation import understand
+
+	value = inp["text"]
+	d = s.draft
+	understand.said(s, value)
+	if understand.flags_for(s, inp, value):
+		d.description = value.strip()[:1000]
+		d.other_language_told = True
+		offer = [{"id": "u_handoff", "title": t(s)["handoffButton"]}, *RDescribe().options(s, ctx)]
+		return quiet(text(t(s)["otherLanguage"]), choose(s, t(s)["otherLanguageOffer"], offer))
+	_, question = understand.split_question(value) if ctx.knowledge else (value, None)
+	res = describe(s, value, ctx)
+	if not question or res.get("go") == "r_not_report":
+		return res
+	from surveillance.whatsapp.conversation.ask import ask_question
+
+	answer = ask_question(s, question, ctx, stay=True)
+	return {**res, "say": [*(answer.get("say") or []), text(t(s)["backToReport"]), *res["say"]]}
 
 
 class RReview(State):
@@ -130,6 +127,12 @@ class RReview(State):
 			return go("r_done", text(t(s)["cancelled"]))
 		if choice != "submit":
 			return None
+		if voice_pending(s):  # a voice note still being read: wait for it, type it, or send as it is
+			opts = [
+				{"id": "voice_type", "title": t(s)["voiceTypeIt"]},
+				{"id": "voice_send", "title": t(s)["voiceSendAsIs"]},
+			]
+			return quiet(choose(s, t(s)["voiceReviewWaiting"], opts))
 		missing = missing_steps(s, ctx)
 		if missing:
 			s.editing = True
@@ -197,17 +200,74 @@ class RConsent(State):
 
 
 def duplicate_check(s, ctx, *say):
-	"""Staff only: a community member can't know what others reported, and a second report of the same incident
-	costs the desk little. Same sub-county, last 3 days, same suspected disease or two symptoms in common
-	(data.find_duplicate)."""
+	"""Staff are asked: same sub-county, last 3 days, same suspected disease or two symptoms in common
+	(data.find_duplicate). A community member can't know what others reported, so they are not asked (4m): the
+	report is marked "possible duplicate" for the desk. Their own report of the same event from the last day is
+	offered to be added to instead."""
 	d = s.draft
-	if d.skip_duplicate_check or s.mode != "staff" or not s.staff:
+	if d.skip_duplicate_check:
 		return None
+	if s.mode != "staff" or not s.staff:
+		return community_duplicate(s, ctx, *say)
 	dup = ctx.data.find_duplicate(d.sub_county, d.symptoms, d.age_group, d.animal_exposure)
 	if not dup:
 		return None
 	d.duplicate_of = dup
 	return go("r_duplicate", *say)
+
+
+def community_duplicate(s, ctx, *say):
+	d = s.draft
+	d.skip_duplicate_check = True
+	mine = getattr(ctx.data, "recent_report_by", None)
+	own = mine(s.phone, d.symptoms) if mine and d.symptoms else None
+	if own and not d.media:
+		d.same_as = own
+		return go("r_same_event", *say)
+	try:
+		dup = ctx.data.find_duplicate(d.sub_county, d.symptoms, d.age_group, d.animal_exposure)
+	except Exception:
+		dup = None
+	if dup:
+		d.duplicate_note = f"Possible duplicate of {dup['name']} (found automatically; the reporter was not asked)."
+	return None
+
+
+class RSameEvent(State):
+	"""4m: "Is this the same as RPT-012, which you sent earlier?" Add to it, or send a new report."""
+
+	def options(self, s, ctx):
+		return [
+			{"id": "add", "title": t(s)["sameEventAdd"], "aliases": ["add", "same", "yes", "ongeza", "ndiyo"]},
+			{"id": "new", "title": t(s)["sameEventNew"], "aliases": ["new", "no", "jipya", "hapana"]},
+		]
+
+	def prompt(self, s, ctx):
+		return [choose(s, t(s)["sameEventAsk"](s.draft.same_as["name"]), self.options(s, ctx))]
+
+	def on(self, s, inp, choice, ctx):
+		d = s.draft
+		if choice == "new":
+			d.duplicate_note = f"The same reporter sent {d.same_as['name']} recently and said this is a new event."
+			return go("r_consent") if needs_consent(s) else submit(s, ctx)
+		if choice != "add":
+			return None
+		name = d.same_as["name"]
+		try:
+			ctx.data.add_to_report(name, summary_text(s, ctx))
+		except Exception:
+			if getattr(ctx, "log_error", None):
+				ctx.log_error("WhatsApp report could not be added to")
+			return quiet(text(t(s)["saveFailed"]))
+		s.draft = None
+		return go("r_done", text(t(s)["sameEventAdded"](name)))
+
+
+def summary_text(s, ctx):
+	"""What is added to the earlier report, as a comment: the answers, in English, without WhatsApp formatting."""
+	en = AttrDict(s)
+	en.lang = "en"
+	return re.sub(r"[_*]", "", "Added by the reporter on WhatsApp:\n" + summary(en, ctx))
 
 
 class RDuplicate(State):
@@ -354,20 +414,40 @@ def summary(s, ctx):
 	f = t(s)["f"]
 	symptoms = ctx.data.catalog()["symptoms"]
 	place = d.location_name or (f"{d.latitude:.5f}, {d.longitude:.5f}" if d.latitude is not None else None)
+	voiced = d.voiced or {}
+
+	facts = d.facts or {}
+
+	def v(field, value):
+		"""3f: an answer given by voice note is flagged, and one still being read says so. 4c: a value worked out
+		rather than said (a guessed category, a misspelt place or a camp name) says so too."""
+		mark = voiced.get(field)
+		shown = "—" if value is None or value == "" else value
+		if mark:
+			return f"{shown} _({t(s)['voiceMark'][mark]})_"
+		source = (facts.get(field) or {}).get("source") if value not in (None, "") else None
+		if (field == "category" and d.category_assumed) or source == "inferred":
+			return f"{shown} _({t(s)['inferredMark']})_"
+		if source == "normalised" and field in ("region", "sub_county"):
+			return f"{shown} _({t(s)['matchedMark']})_"
+		return value
+
 	lines = [
 		d.description and (f["description"], "_" + _clip(re.sub(r"[_*~]", "", d.description), 160) + "_"),
-		(f["region"], region_label(d.region, ctx)),
-		d.sub_county and (f["sub_county"], sub_county_label(d.region, d.sub_county, ctx)),
+		(f["region"], v("region", d.region and region_label(d.region, ctx))),
+		d.sub_county and (f["sub_county"], v("sub_county", sub_county_label(d.region, d.sub_county, ctx))),
 		place and (f["place"], place),
-		not s.staff and (f["reporter_name"], d.reporter_name),
-		(f["category"], d.category and L(s, "category", d.category)),
-		s.staff and (f["signal_type"], d.signal_type),
-		(f["symptoms"], symptom_labels(d.symptoms, symptoms)),
-		(f["affected_count"], d.affected_count),
-		d.age_group and (f["age_group"], L(s, "age_group", d.age_group)),
-		d.animal_exposure and (f["animal_exposure"], L(s, "animal_exposure", d.animal_exposure)),
-		(f["deaths_count"], d.deaths_count),
-		(f["onset_date"], show_date(d.onset_date)),
+		not s.staff and (f["reporter_name"], v("reporter_name", d.reporter_name)),
+		(f["category"], v("category", d.category and L(s, "category", d.category))),
+		s.staff and (f["signal_type"], v("signal_type", d.signal_type)),
+		(f["symptoms"], v("symptoms", symptom_labels(d.symptoms, symptoms))),
+		(f["affected_count"], v("affected_count", d.affected_count)),
+		(d.age_group or voiced.get("age_group"))
+		and (f["age_group"], v("age_group", d.age_group and L(s, "age_group", d.age_group))),
+		(d.animal_exposure or voiced.get("animal_exposure"))
+		and (f["animal_exposure"], v("animal_exposure", d.animal_exposure and L(s, "animal_exposure", d.animal_exposure))),
+		(f["deaths_count"], v("deaths_count", d.deaths_count)),
+		(f["onset_date"], v("onset_date", d.onset_date and show_date(d.onset_date))),
 		(d.media or d.notes) and (f["extra"], t(s)["attached"](len(d.media), len(d.notes))),
 	]
 	body = "\n".join(
@@ -403,11 +483,38 @@ def build_doc(s, ctx):
 		# Additional Notes: only what the reporter wrote (their message, then any notes they typed). What was filled
 		# in from the message stays with the report as extraction_details (KRCS 17 Nov 2026).
 		"additional_notes": "\n\n".join(x for x in [d.description, *d.notes] if x) or None,
-		"extraction_details": "\n".join(x for x in [extraction_note(s), d.duplicate_note] if x) or None,
+		"extraction_details": "\n".join(
+			x
+			for x in [
+				voice_note(s), extraction_note(s), understand.flags_note(s), d.duplicate_note,
+				understand.provenance_note(s, ctx),
+			]  # fmt: skip
+			if x
+		)
+		or None,
+		# 4c: signs the reporter said are not there ("no fever"), as the web form's "Signs checked and not present".
+		"absent_symptoms": json.dumps(d.absent_symptoms) if d.absent_symptoms else None,
+		# 4o: a rumour, a forwarded message, another language or a hand-off: a person checks it (Review Queue).
+		"force_review": 1 if understand.needs_review(s) else 0,
 		"channel": "WhatsApp",
 		"status": "Submitted",
 		"client_ref": _client_ref(ctx),
+		# Sent before every required answer was in (voice.send_as_is, voice.abandoned): data.create_report lets it in.
+		"incomplete": bool(d.awaiting_transcription or d.incomplete),
 	}
+
+
+def voice_note(s):
+	"""For the desk: a report sent with a voice note still unread, or with follow-up questions unanswered."""
+	d = s.draft
+	if d.incomplete:
+		return "Incomplete: the follow-up questions after a voice note were not answered. Voice note attached."
+	if d.awaiting_transcription:
+		kept = any(m.get("kind") == "audio" for m in d.media or [])
+		return "Awaiting transcription: sent before the voice note was turned into text. " + (
+			"Voice note attached." if kept else "The reporter removed the voice note."
+		)
+	return None
 
 
 def _client_ref(ctx):

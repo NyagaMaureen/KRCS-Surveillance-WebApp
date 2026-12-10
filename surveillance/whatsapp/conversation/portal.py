@@ -20,8 +20,11 @@ from surveillance.whatsapp.conversation.core import (
 )
 from surveillance.whatsapp.conversation.report import begin_report, seed_report, start_report, verify_staff
 from surveillance.whatsapp.conversation.status import one_report, recent_reports, report_status
-from surveillance.whatsapp.conversation.steps import choose
+from surveillance.whatsapp.conversation.steps import choose, progress
 from surveillance.whatsapp.messages import LIMITS, image, text
+
+
+STAFF_WORDS = ("staff", "chp", "krcs staff", "mfanyakazi")
 
 
 class Welcome(State):
@@ -31,11 +34,6 @@ class Welcome(State):
 				"id": "community",
 				"title": t(s)["roleCommunity"],
 				"aliases": ["community", "public", "mwanajamii", "jamii"],
-			},
-			{
-				"id": "staff",
-				"title": t(s)["roleStaff"],
-				"aliases": ["staff", "chp", "krcs staff", "mfanyakazi"],
 			},
 			*_ask_options(s, ctx),
 			{"id": "help", "title": t(s)["roleHelp"], "aliases": ["hotlines", "emergency", "dharura"]},
@@ -50,6 +48,16 @@ class Welcome(State):
 		if ctx.settings.welcome_image_url and not s.logo_sent:
 			logo = [image(ctx.settings.welcome_image_url)]
 			s.logo_sent = True
+		# Staff numbers go straight to the staff menu: no role choice. A failed lookup shows the community welcome.
+		if find_staff_safely(s, ctx):
+			s.mode = "staff"
+			s.lang = s.lang or "en"
+			s.greet = True
+			s.state = "menu"
+			return [*logo, *STATES["menu"].prompt(s, ctx)]
+		if s.mode == "staff":
+			s.mode = None
+		s.staff = None
 		return [*logo, choose(s, t(s)["welcome"], self.options(s, ctx))]
 
 	def on(self, s, inp, choice, ctx):
@@ -58,14 +66,15 @@ class Welcome(State):
 			s.staff = None
 			# The language was chosen before the privacy notice; type *language* to change it.
 			return start_report(s, ctx) if s.lang else go("lang")
-		if choice == "staff":
-			return verify_staff(s, ctx)
 		if choice == "ask":
 			return go("ask")
 		if choice == "help":
 			return go("help")
 		if choice == "privacy":
 			return go("privacy")
+		# There is no staff button any more, but typing it explains how to link the number.
+		if inp["type"] == "text" and normalize(inp["text"]) in STAFF_WORDS:
+			return verify_staff(s, ctx)
 		ref = ref_from(inp)
 		if ref:
 			return stay(text(one_report(s, ctx, ref)))
@@ -139,6 +148,12 @@ class Menu(State):
 			},
 			{"id": "status", "title": t(s)["menuStatus"], "aliases": ["status", "track", "hali"]},
 			{"id": "recent", "title": t(s)["menuRecent"], "aliases": ["recent", "history", "my reports"]},
+			{
+				"id": "community",
+				"title": t(s)["menuCommunity"],
+				"desc": t(s)["menuCommunityDesc"],
+				"aliases": ["community", "community report", "mwanajamii"],
+			},
 			*_ask_options(s, ctx),
 			{"id": "help", "title": t(s)["menuHelp"], "aliases": ["support"]},
 			{"id": "privacy", "title": t(s)["menuPrivacy"], "aliases": ["privacy policy", "sera ya faragha"]},
@@ -164,6 +179,10 @@ class Menu(State):
 
 	def on(self, s, inp, choice, ctx):
 		if choice == "report":
+			return start_report(s, ctx)
+		if choice == "community":  # their own report, as anyone else would send it; the staff menu returns after
+			s.mode = "community"
+			s.staff = None
 			return start_report(s, ctx)
 		if choice in ("status", "recent"):
 			s.view = choice
@@ -229,7 +248,16 @@ class Help(State):
 
 class Resume(State):
 	def options(self, s, ctx):
-		return [{"id": "resume", "title": t(s)["resumeBtn"]}, {"id": "restart", "title": t(s)["restartBtn"]}]
+		# "Continue (3 of 8)": how far the report got, so "Start over" isn't tapped by mistake.
+		p = progress(s, ctx)
+		return [
+			{
+				"id": "resume",
+				"title": t(s)["resumeProgress"](*p) if p else t(s)["resumeBtn"],
+				"aliases": ["continue", "resume", "endelea"],
+			},
+			{"id": "restart", "title": t(s)["restartBtn"]},
+		]
 
 	def prompt(self, s, ctx):
 		body = t(s)["paused"](ctx.settings.idle_minutes) if s.paused_idle else t(s)["resume"]
@@ -245,3 +273,56 @@ class Resume(State):
 		target = s.resume_state if s.resume_state in STATES and s.resume_state != "resume" else home(s)
 		s.resume_state = None
 		return go(target)
+
+
+class StaffCheck(State):
+	"""The staff account could not be confirmed while a report was being written (SRS R62 checks it on every message).
+	It may be a passing failure (a lookup error, the account being edited), so the draft is kept and the staff roles
+	are not: s.staff is None here. Any message tries again; the draft is only resumed by the same account."""
+
+	def options(self, s, ctx):
+		return [
+			{"id": "retry", "title": t(s)["staffCheckRetry"], "aliases": ["retry", "try again", "jaribu tena"]},
+			{"id": "discard", "title": t(s)["staffCheckDiscard"], "aliases": ["discard", "futa"]},
+		]
+
+	def prompt(self, s, ctx):
+		return [choose(s, t(s)["staffCheckFailed"], self.options(s, ctx))]
+
+	def on(self, s, inp, choice, ctx):
+		held = s.staff_check or {}
+		if choice == "discard" or (inp["type"] == "text" and normalize(inp.get("text")) in C.KEYWORDS["cancel"]):
+			s.draft = None
+			s.staff_check = None
+			return verify_staff(s, ctx)
+		fresh = find_staff_safely(s, ctx)
+		if fresh and fresh["user"] == held.get("user"):
+			s.staff = AttrDict.wrap(fresh)
+			s.mode = "staff"
+			s.staff_check = None
+			target = held.get("state") if held.get("state") in STATES else "r_review"
+			return go(target, text(t(s)["staffCheckOk"]))
+		if fresh:  # the number now belongs to another account: that person starts afresh
+			s.draft = None
+			s.staff_check = None
+			return verify_staff(s, ctx)
+		return quiet(choose(s, t(s)["staffCheckStill"], self.options(s, ctx)))
+
+
+def find_staff_safely(s, ctx):
+	"""None when the lookup fails as well as when there is no match; the failure goes to the Error Log."""
+	try:
+		return ctx.data.find_staff(s.phone)
+	except Exception:
+		if getattr(ctx, "log_error", None):
+			ctx.log_error("WhatsApp staff check failed")
+		return None
+
+
+def hold_for_staff_check(s, ctx):
+	"""Keep the draft and where it was; drop the staff details until the account is confirmed again."""
+	s.staff_check = {"user": s.staff.user, "state": s.resume_state if s.state == "resume" else s.state}
+	s.staff = None
+	s.mode = None
+	s.resume_state = None
+	return go("staff_check")

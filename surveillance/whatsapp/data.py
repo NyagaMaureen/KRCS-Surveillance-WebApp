@@ -204,12 +204,17 @@ def create_report(doc):
 				frappe.get_doc("Case Report", existing).as_dict(),
 				[*REPORT_FIELDS, "reporter_name", "latitude", "longitude", "suspected_disease"],
 			)
+	# A WhatsApp report sent before its voice note was read, or with follow-up questions unanswered (voice.py):
+	# saved without the required answers it does not have yet, and marked so in extraction_details.
+	incomplete = doc.pop("incomplete", False)
 	previous = frappe.session.user
 	# The reporter was identified by their WhatsApp number (or is the community account); acting as them
 	# makes them the owner. The previous user is always restored.
 	frappe.set_user(doc["reported_by"])  # nosemgrep
 	try:
-		report = frappe.get_doc(doc).insert(ignore_permissions=True)
+		report = frappe.get_doc(doc)
+		report.flags.ignore_mandatory = bool(incomplete)
+		report.insert(ignore_permissions=True)
 	finally:
 		frappe.set_user(previous)  # nosemgrep
 	# Commit before the reporter is sent the reference, so a later error in this job can't undo the report.
@@ -292,6 +297,52 @@ def find_duplicate(sub_county, symptoms, age_group=None, animal_exposure=None, d
 		if match:
 			return {"name": r.name, "report_date": str(r.report_date), "match": match}
 	return None
+
+
+def place_names():
+	"""WhatsApp Settings > Place Names: "Hagadera = Dadaab", one per line -> {"hagadera": "Dadaab"} (4i)."""
+	out = {}
+	for line in (settings().get("place_names") or "").splitlines():
+		name, sep, place = line.partition("=")
+		if sep and name.strip() and place.strip():
+			out[name.strip().lower()] = place.strip()
+	return out
+
+
+def recent_report_by(phone, symptoms, hours=24):
+	"""4m: this number's own WhatsApp report from the last `hours` sharing a symptom with `symptoms`, or None:
+	{name}. The reporter may be adding to it rather than reporting something new."""
+	if not phone or not symptoms:
+		return None
+	since = frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-hours)
+	rows = frappe.get_all(
+		"Case Report",
+		filters={
+			"phone_number": f"+{normalize_phone(phone, country_code())}",
+			"channel": "WhatsApp",
+			"creation": [">=", since],
+			"status": ["!=", "Closed"],
+		},
+		fields=["name"],
+		order_by="creation desc",
+		limit=5,
+	)
+	if not rows:
+		return None
+	shared = frappe.get_all(
+		"Case Report Symptom",
+		filters={"parenttype": "Case Report", "parent": ["in", [r.name for r in rows]], "symptom": ["in", list(symptoms)]},
+		pluck="parent",
+	)
+	return next(({"name": r.name} for r in rows if r.name in shared), None)
+
+
+def add_to_report(name, note):
+	"""4m: what the reporter sent again, as a comment on their earlier report (the report itself is not changed)."""
+	doc = frappe.get_doc("Case Report", name)
+	doc.add_comment("Comment", text=frappe.utils.escape_html(note).replace("\n", "<br>"))
+	frappe.db.commit()  # nosemgrep
+	return True
 
 
 def my_reports(user=None, phone=None, limit=9):

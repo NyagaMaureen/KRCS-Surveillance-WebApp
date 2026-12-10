@@ -62,6 +62,7 @@ def daily():
 	days = cint(data.settings().media_retention_days)
 	if days > 0:
 		purge_media(days)
+	sessions.purge()  # conversations with no message for the Session Retention period
 
 
 def _remove_attachments(rows, note):
