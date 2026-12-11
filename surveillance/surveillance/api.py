@@ -109,4 +109,18 @@ def get_source_stats(days=30):
             "weeks_loaded": int(span.weeks or 0),
             "last_updated": str(span.last_updated) if span.last_updated else None,
         })
-    return {"sources": out, "days": days}
+    # USSD card: CBS signals from the pilot sites, per day. Only the last 30 days are kept as signals, so for a longer
+    # period the total falls back to the weekly counts above.
+    sig = frappe.db.sql("""
+        select ifnull(sum(date(signal_date) = curdate()), 0) as today,
+               ifnull(sum(signal_date >= now() - interval 7 day), 0) as last7,
+               ifnull(sum(signal_date >= now() - interval %s day), 0) as total,
+               max(signal_date) as last_signal
+        from `tabSurveillance Signal`
+        where source = 'CBS' and signal_date >= now() - interval 30 day
+    """, (min(days, 30),), as_dict=True)[0]
+    cbs = next((o for o in out if o["source"] == "CBS"), {})
+    ussd = {"today": int(sig.today or 0), "last7": int(sig.last7 or 0),
+            "total": int(sig.total or 0) if days <= 30 else int(cbs.get("pilot_signals") or 0),
+            "last_signal": str(sig.last_signal) if sig.last_signal else None}
+    return {"sources": out, "days": days, "ussd": ussd}

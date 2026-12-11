@@ -724,6 +724,14 @@ FIELDS = ["name", "title", "disease", "disease_name", "priority", "severity", "s
 	"decision", "decided_by", "decided_on", "decision_reason", "nearest_facility"]
 
 
+def _discard(d):
+	if d.get("outcome") != "Discarded":
+		return None
+	by = d.get("decided_by")
+	return {"reason": d.get("decision_reason") or "", "by": frappe.utils.get_fullname(by) if by else None,
+		"on": str(d.get("decided_on") or "")}
+
+
 def _escalation(d):
 	if d.get("status") != "Escalated" and d.get("decision") != "Escalated":
 		return None
@@ -793,6 +801,7 @@ def _shape(d, detail=False):
 		"risk": _risk(d, detail),
 		"lat": d.latitude, "lng": d.longitude,
 		"pathway": d.get("pathway") or None,   # Referral: non-priority disease confirmed in AI triage (triage.py)
+		"discard": _discard(d),   # why a discarded signal was discarded, by whom and when (KRCS UAT 8 Dec 2026)
 		"escalation": _escalation(d),   # who escalated to the county MOH, when and why (County MOH / PHEOC Review Queue)
 	}
 	if detail:

@@ -2,13 +2,13 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Upload, FileSpreadsheet, CheckCircle2, XCircle, AlertTriangle, Info, Loader2, X, Plus, Pencil,
-  History, Grid3x3, Building2, RefreshCw,
+  History, Grid3x3, Building2, RefreshCw, Download,
 } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import Pager from '../components/common/Pager'
 import usePaged from '../components/common/usePaged'
 import {
-  uploadFileWithProgress, previewFacilityUpload, confirmFacilityUpload, discardFacilityUpload,
+  uploadFileWithProgress, downloadFacilityTemplate, previewFacilityUpload, confirmFacilityUpload, discardFacilityUpload,
   getFacilityUploads, getFacilityCoverage, getReportingFacilities, saveReportingFacility, getSubCounties,
 } from '../api/frappe'
 import { randomId } from '../utils/text'
@@ -112,6 +112,51 @@ export default function FacilityData() {
 
 /* ---------------- Upload ---------------- */
 
+function FileFormat() {
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  async function get(kind) {
+    setBusy(kind); setErr('')
+    try { await downloadFacilityTemplate(kind) } catch (e) { setErr(e.message || 'Could not download the template.') } finally { setBusy('') }
+  }
+  const btn = 'inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-60'
+  return (
+    <details className="bg-white rounded-2xl border border-gray-200 p-5">
+      <summary className="cursor-pointer text-sm font-semibold text-gray-900">What the files should look like</summary>
+      <div className="mt-4 space-y-4 text-sm text-gray-900">
+        <p>The upload reads Excel files (.xls or .xlsx) in the layout of a KHIS export. There are two kinds. You can download an empty one of each, fill it in and upload it.</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-gray-200 p-4">
+            <h4 className="font-semibold">1. MOH 505 cases file</h4>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-gray-700">
+              <li>Cell A1: the facility name, as listed under Facilities.</li>
+              <li>The header row starts with <b>periodname</b>, then one column per disease, age group (&lt;5 yrs, &gt;5 yrs) and Cases or Deaths, for example <i>MOH 505_Measles &lt;5 yrs, Cases</i>.</li>
+              <li>One row per epi week, for example <i>Week 49 2026-11-30 - 2026-12-06</i>.</li>
+              <li>Type 0 when the facility reported but had no cases. A completely empty week is read as not reported.</li>
+            </ul>
+            <button type="button" disabled={!!busy} onClick={() => get('Cases')} className={`${btn} mt-3`}>
+              <Download className="w-4 h-4" aria-hidden="true" /> {busy === 'Cases' ? 'Preparing…' : 'Download cases template'}
+            </button>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-4">
+            <h4 className="font-semibold">2. Reporting-rate file</h4>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-gray-700">
+              <li>Same cell A1 and <b>periodname</b> rows as above.</li>
+              <li>One column ending in <b>Actual reports</b>: 1 if the facility reported that week, 0 if it did not.</li>
+              <li>This is what lets the system tell a week with no cases from a week with no report.</li>
+            </ul>
+            <button type="button" disabled={!!busy} onClick={() => get('Reporting')} className={`${btn} mt-3`}>
+              <Download className="w-4 h-4" aria-hidden="true" /> {busy === 'Reporting' ? 'Preparing…' : 'Download reporting template'}
+            </button>
+          </div>
+        </div>
+        <p className="text-gray-700">Each file is for one facility. Every upload is checked first and nothing changes until you confirm it.</p>
+        {err && <p role="alert" className="text-red-700">{err}</p>}
+      </div>
+    </details>
+  )
+}
+
 function UploadTab({ onAddFacility }) {
   const [items, setItems] = useState([]) // {id, fileName, stage: uploading|reading|ready|failed|saving|done|discarded, progress, upload, error, result}
   const [runDetection, setRunDetection] = useState(true)
@@ -177,6 +222,8 @@ function UploadTab({ onAddFacility }) {
         <p className="text-sm font-semibold text-gray-900">Drop KHIS exports here, or click to choose files</p>
         <p className="text-xs text-gray-400 mt-1">MOH 505 cases files (e.g. 2026.xls) and reporting-rate files (e.g. reporting_26.xls). You can add several at once.</p>
       </div>
+
+      <FileFormat />
 
       <div className="bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-xs text-blue-800 flex gap-2">
         <Info className="w-4 h-4 shrink-0 mt-0.5" />

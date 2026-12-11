@@ -74,8 +74,17 @@ export default function Channels() {
       const s = stats.channels.find((x) => x.channel === c.value) || {}
       return { ...c, total: s.total || 0, today: s.today || 0, last7: s.last7 || 0, share: s.share || 0, lastReport: s.last_report }
     })
-    return mapped.sort((a, b) => b.share - a.share)
-  }, [stats])
+    // USSD = CBS signals from the pilot sub-counties (CBS reporters submit by USSD). Counted in signals, not reports.
+    const cbs = (sourceStats.sources || []).find((x) => x.source === 'CBS') || {}
+    const u = sourceStats.ussd || {}
+    const ussd = u.total != null ? u.total : (cbs.pilot_signals || 0)
+    const grand = (stats.total || 0) + ussd
+    const pct = (n) => (grand ? Math.round((n / grand) * 100) : 0)
+    const withUssd = mapped.map((c) => ({ ...c, share: pct(c.total) }))
+    withUssd.push({ value: 'USSD', label: 'USSD', icon: Users, ussd: true, description: 'Signals sent by USSD through the KRCS CBS platform from the pilot sites.', color: '#2563EB', total: ussd, share: pct(ussd),
+      today: u.today || 0, last7: u.last7 || 0, lastReport: u.last_signal })
+    return withUssd.sort((a, b) => b.share - a.share)
+  }, [stats, sourceStats])
 
   const pieData = useMemo(() => {
     const active = channels.filter((c) => c.share > 0)
@@ -100,7 +109,7 @@ export default function Channels() {
     plugins: {
       legend: { display: false },
       tooltip: {
-        enabled: !!stats.total,
+        enabled: channels.some((c) => c.total > 0),
         titleFont: { family: CHART_FONT.family, size: 12 },
         bodyFont: { family: CHART_FONT.family, size: 12 },
         callbacks: {
@@ -135,7 +144,7 @@ export default function Channels() {
         <>
           <div className="bg-white rounded-2xl border border-gray-200 p-6 mb-6">
             <h3 className="text-base font-semibold text-gray-900 mb-1">Reporting Channels Distribution</h3>
-            <p className="text-xs text-gray-400 mb-6">{stats.total} report{stats.total === 1 ? '' : 's'} in the last {days} days</p>
+            <p className="text-xs text-gray-400 mb-6">{stats.total} report{stats.total === 1 ? '' : 's'} plus {(channels.find((c) => c.ussd) || {}).total || 0} USSD signals from CBS at pilot sites, last {days} days</p>
             <div className="flex flex-col md:flex-row items-center justify-center gap-10">
               <div className="w-48 h-48 shrink-0">
                 <Doughnut data={pieData} options={pieOptions} />
@@ -153,7 +162,7 @@ export default function Channels() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-6">
             {channels.map((c) => {
               const Icon = c.icon
               const active = c.last7 > 0
@@ -181,8 +190,8 @@ export default function Channels() {
           </div>
 
           <div className="mt-10">
-            <h3 className="text-base font-semibold text-gray-900 mb-1">Other data sources</h3>
-            <p className="text-xs text-gray-400 mb-6">Weekly counts loaded from existing systems. Not included in the channel distribution above.</p>
+            <h3 className="text-base font-semibold text-gray-900 mb-1">Integrations</h3>
+            <p className="text-xs text-gray-400 mb-6">Weekly counts loaded from connected systems (CBS and MOH 505). CBS signals from the pilot sites also appear as USSD in the channel distribution above.</p>
             {sourceError ? (
               <p className="text-xs text-gray-400">Data sources unavailable</p>
             ) : (

@@ -422,7 +422,7 @@ REPORTER_NEWS = {
 	"discard": "was checked and closed",
 	"close_unconfirmed": "was investigated: no outbreak was found, and it is closed",
 	"close": "was investigated and the response is complete",
-	"refer": "was checked: the patient is being referred to a health facility",
+	"refer": "was checked: the person is being referred to a health facility",
 }
 CHA_NEWS = {
 	"verified": "it was verified and sent to the surveillance officer for AI triage",
@@ -432,7 +432,7 @@ CHA_NEWS = {
 	"discard": "it was discarded",
 	"close_unconfirmed": "it was investigated and closed: no outbreak was found",
 	"close": "it is closed: the response is complete",
-	"refer": "the patient is being referred to a health facility by a CHP; the case is closed",
+	"refer": "the person is being referred to a health facility by a CHP; the case is closed",
 }
 
 

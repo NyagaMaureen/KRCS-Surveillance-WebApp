@@ -152,6 +152,6 @@ export default function ChpDashboard() {
 
 export function patientLabel(t) {
   const p = t.patient || {}
-  const who = p.sex === 'Female' ? 'Female' : p.sex === 'Male' ? 'Male' : 'Patient'
+  const who = p.sex === 'Female' ? 'Female' : p.sex === 'Male' ? 'Male' : 'Person'
   return p.ageGroup ? `${who}, ${p.ageGroup}` : t.title
 }

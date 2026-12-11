@@ -207,7 +207,7 @@ export function HelpContact() {
 
         <section className="rounded-2xl border border-gray-100 bg-white p-6">
           <h3 className="mb-1 text-base font-bold text-gray-900">Submit a support ticket</h3>
-          <p className="mb-4 text-sm text-gray-900">Tell us what went wrong. Do not write patients' names or phone numbers.</p>
+          <p className="mb-4 text-sm text-gray-900">Tell us what went wrong. Do not write people's names or phone numbers.</p>
           <form onSubmit={send}>
             <label htmlFor="ticket" className="mb-1 block text-sm font-bold text-gray-900">What is the problem?</label>
             <textarea id="ticket" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000}

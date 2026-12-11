@@ -548,7 +548,7 @@ def confirm_disease(event, disease, override_reason=None):
 		if doc.status == "New":
 			doc.status = "Verified"
 		doc.append("actions", {"at": now_datetime(), "user": frappe.session.user, "action": "Disease confirmed by phone",
-			"note": f"{disease_name}: not a priority disease. Next: ask a CHP to refer the patient; that closes the case."})
+			"note": f"{disease_name}: not a priority disease. Next: ask a CHP to refer the person; that closes the case."})
 	doc.save(ignore_permissions=True)
 	ai_review.reviewed(doc, "Accepted the top AI suggestion" if not top or top == disease else "Chose a different disease",
 		disease, disease_name, override_reason if top and top != disease else None)
@@ -684,17 +684,17 @@ def refer(event, assigned_to, due_date=None, instructions=None, followup_days=No
 	if doc.get("pathway") != "Referral" or doc.status not in ("New", "Verified"):
 		frappe.throw(_("Referrals are made after a disease that is not a priority disease is chosen in AI triage."))
 	if not assigned_to or not frappe.db.get_value("User", assigned_to, "enabled"):
-		frappe.throw(_("Choose who refers the patient."))
+		frappe.throw(_("Choose who refers the person."))
 	p = _patients(doc)
 	age = next((a for a in p["ageGroups"] if a in AGE_GROUPS), None) if len(p["ageGroups"]) == 1 else None
-	reason = (instructions or "").strip() or f"{doc.disease_name}: take the patient to the nearest health facility."
-	t = _insert(doc, "Referral", "Refer the patient to the nearest health facility", assigned_to, due_date or nowdate(), reason)
+	reason = (instructions or "").strip() or f"{doc.disease_name}: take the person to the nearest health facility."
+	t = _insert(doc, "Referral", "Refer the person to the nearest health facility", assigned_to, due_date or nowdate(), reason)
 	t.db_set({"case_report": p["reports"][0] if p["reports"] else None, "patient_age_group": age,
 		"people_referred": p["people"], "reason": reason})
 	notes = [f"Referral asked of {get_fullname(assigned_to)} for {p['people']} {'person' if p['people'] == 1 else 'people'}"]
 	days = cint(followup_days)
 	if days > 0:
-		f = _insert(doc, "Follow-up", f"Day {days} follow-up: did the patient reach the facility, are they better, any new cases?",
+		f = _insert(doc, "Follow-up", f"Day {days} follow-up: did the person reach the facility, are they better, any new cases?",
 			assigned_to, add_days(nowdate(), days), None)
 		notes.append(f"follow-up after {days} days")
 		notify_assigned(f.name)

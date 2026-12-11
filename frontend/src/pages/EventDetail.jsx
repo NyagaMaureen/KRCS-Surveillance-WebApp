@@ -1148,7 +1148,7 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
   const overriding = !!(picked && data.aiTop && picked.key !== data.aiTop)
   const conflict = data.conflict
   const priorityChosen = !!data.confirmed && data.pathway !== 'Referral' && !!renderPart
-  const referral = !!data.confirmed && data.pathway === 'Referral'   // non-priority disease: refer the patient here (KRCS 20 Nov 2026)
+  const referral = !!data.confirmed && data.pathway === 'Referral'   // non-priority disease: refer the person here (KRCS 20 Nov 2026)
   const atTab = priorityChosen ? 'questions' : referral ? 'refer' : 'disease'
   const cur = ttab && (priorityChosen || !['questions', 'decide'].includes(ttab)) && (referral || ttab !== 'refer') ? ttab : atTab
   const nextBtn = (to, label) => (
@@ -1166,7 +1166,7 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
       <CurvedTabs label="AI triage" value={cur} onChange={setTtab} tabs={[
         { key: 'disease', label: '1. Choose the disease', done: !!data.confirmed },
         ...(data.pathway === 'Referral' ? [
-          { key: 'refer', label: '2. Refer the patient', disabled: !referral, why: 'Choose the disease first', done: event.status === 'Closed' },
+          { key: 'refer', label: '2. Refer the person', disabled: !referral, why: 'Choose the disease first', done: event.status === 'Closed' },
         ] : [
           { key: 'questions', label: '2. Answer its questions', disabled: !priorityChosen, why: 'Choose a priority disease first' },
           { key: 'decide', label: '3. Decide the next step', disabled: !priorityChosen, why: 'Choose a priority disease first' },
@@ -1251,7 +1251,7 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
           <div className="mt-5 border-t border-gray-200 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-gray-900">
-                {picked ? <><b>Your choice: {picked.name}</b>{' '}— {queue.has(picked.key) ? 'a priority disease: its questions come next.' : 'not a priority disease: you refer the patient next (still counted in Epi Trends).'}</>
+                {picked ? <><b>Your choice: {picked.name}</b>{' '}— {queue.has(picked.key) ? 'a priority disease: its questions come next.' : 'not a priority disease: you refer the person next (still counted in Epi Trends).'}</>
                   : 'Pick a disease above.'}
               </p>
               <button type="button" disabled={busy || !picked || (overriding && !overrideReason.trim())} onClick={confirm} className={`${BTN} ${PRIMARY} ${FOCUS}`}>{busy ? 'Saving...' : 'Confirm'}</button>
@@ -1276,7 +1276,7 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
           </button>
         ) : <span />}
         {data.confirmed && data.pathway === 'Referral' ? (
-          <button type="button" onClick={() => setTtab('refer')} className={`${BTN} ${PRIMARY} ${FOCUS}`}>Next: refer the patient →</button>
+          <button type="button" onClick={() => setTtab('refer')} className={`${BTN} ${PRIMARY} ${FOCUS}`}>Next: refer the person →</button>
         ) : <span />}
       </div>
       )}
@@ -1344,7 +1344,7 @@ function ReferralStep({ event, canAct, onError, onSent }) {
     )
   }
   return canAct ? <ReferralForm event={event} onSent={onSent} onError={onError} />
-    : <p className="text-sm text-gray-900">An officer will ask a CHP to refer the patient.</p>
+    : <p className="text-sm text-gray-900">An officer will ask a CHP to refer the person.</p>
 }
 
 function ReferralForm({ event, onSent, onError }) {
@@ -1366,7 +1366,7 @@ function ReferralForm({ event, onSent, onError }) {
     return out
   }, [people])
   async function send() {
-    if (!f.assigned_to) { onError('Choose who refers the patient.'); return }
+    if (!f.assigned_to) { onError('Choose who refers the person.'); return }
     setSaving(true)
     try {
       await referPatient(event.id, { assigned_to: f.assigned_to, due_date: f.due_date, instructions: f.instructions,
@@ -1376,14 +1376,14 @@ function ReferralForm({ event, onSent, onError }) {
   }
   const L = 'block text-sm font-bold text-gray-900 mb-1.5'
   return (
-    <section aria-label="Refer the patient" className="max-w-3xl">
+    <section aria-label="Refer the person" className="max-w-3xl">
       <p className="mb-4 text-sm text-gray-900">
-        {event.diseaseName || 'This disease'} is not a priority disease: ask a CHP to refer the patient to the nearest health facility.
+        {event.diseaseName || 'This disease'} is not a priority disease: ask a CHP to refer the person to the nearest health facility.
         Sending the referral closes the case; the referral and follow-up carry on with the CHP.
       </p>
       <table className="mb-5 w-full border-collapse border border-gray-200 text-sm">
         <tbody>
-          <tr><th scope="row" className="w-48 border border-gray-200 bg-gray-50 px-3 py-2 text-left font-bold text-gray-900">Patients</th>
+          <tr><th scope="row" className="w-48 border border-gray-200 bg-gray-50 px-3 py-2 text-left font-bold text-gray-900">Persons</th>
             <td className="border border-gray-200 px-3 py-2 text-gray-900">{patients ? patients.people : '…'} <span className="text-gray-700">(from the report{patients?.reports?.length > 1 ? 's' : ''})</span></td></tr>
           <tr><th scope="row" className="border border-gray-200 bg-gray-50 px-3 py-2 text-left font-bold text-gray-900">Age group</th>
             <td className="border border-gray-200 px-3 py-2 text-gray-900">{patients ? (patients.ageGroups.join(', ') || 'Not given') : '…'}</td></tr>
@@ -1393,7 +1393,7 @@ function ReferralForm({ event, onSent, onError }) {
       </table>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
-          <label className={L} htmlFor="ref-who">Who refers the patient</label>
+          <label className={L} htmlFor="ref-who">Who refers the person</label>
           <select id="ref-who" value={f.assigned_to} onChange={(e) => setF({ ...f, assigned_to: e.target.value })} className={INPUT} disabled={!people}>
             {!people && <option>Loading...</option>}
             {people && !people.length && <option value="">No CHP or CHA found for this area</option>}
@@ -1420,7 +1420,7 @@ function ReferralForm({ event, onSent, onError }) {
             <input type="number" min={1} max={30} value={f.followup_days} disabled={!f.followup} onChange={(e) => setF({ ...f, followup_days: e.target.value })}
               aria-label="Follow-up after days" className="w-16 rounded-md border border-gray-300 px-2 py-0.5 text-sm disabled:opacity-50" /> days
           </label>
-          <p className="ml-6 mt-1 text-xs text-gray-700">The same person checks on the patient: did they reach the facility, are they better, any new cases nearby?</p>
+          <p className="ml-6 mt-1 text-xs text-gray-700">The same person checks on the person: did they reach the facility, are they better, any new cases nearby?</p>
         </div>
         <div className="md:col-span-2">
           <button type="button" disabled={saving} onClick={send} className={`${BTN} ${PRIMARY} ${FOCUS}`}>{saving ? 'Sending...' : 'Send referral and close the case'}</button>
@@ -1450,13 +1450,13 @@ function ReferralPanel({ event, canAct, onToast, onClosed }) {
   }
   return (
     <div className={card}>
-      <PanelHeader title={closed ? 'Referral & close' : state?.hasReferral ? 'Referral & close' : 'Refer the patient'}
-        sub={`${event.diseaseName || 'This disease'} is not a priority disease: the patient is referred to a health facility, followed up, then the case is closed. Verification, investigation and the decision are not needed.`} />
+      <PanelHeader title={closed ? 'Referral & close' : state?.hasReferral ? 'Referral & close' : 'Refer the person'}
+        sub={`${event.diseaseName || 'This disease'} is not a priority disease: the person is referred to a health facility, followed up, then the case is closed. Verification, investigation and the decision are not needed.`} />
       {!state ? <p className="text-sm text-gray-400">Loading...</p> : closed ? (
         <p className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-emerald-900">The case is closed. The referral and follow-up are listed under Tasks below.</p>
       ) : !state.hasReferral ? (
         canAct ? <ReferralForm event={event} onSent={() => { onToast('Referral sent'); tasksCtx?.reload(); load() }} onError={(m) => onToast(m, true)} />
-          : <p className="text-sm text-gray-600">An officer will refer the patient.</p>
+          : <p className="text-sm text-gray-600">An officer will refer the person.</p>
       ) : state.ready ? (
         <div className="max-w-3xl">
           <p className="mb-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-emerald-900">The referral{(tasksCtx?.tasks || []).some((t) => t.type === 'Follow-up') ? ' and follow-up are' : ' is'} done. Ready to close.</p>
@@ -2799,7 +2799,7 @@ function ReporterContact({ signal: s, canAct, inline = false }) {
 
 // The result of an officer's disease decision, kept on the page until closed (a toast disappears too quickly to read).
 // When the report leaves the Review Queue it is resolved without an investigation, so the officer is offered a
-// follow-up task (e.g. a CHP checks on the patient) right here.
+// follow-up task (e.g. a CHP checks on the person) right here.
 const NOTICE_TONE = {
   resolved: 'border-green-200 bg-green-50 text-green-900',
   info: 'border-blue-200 bg-blue-50 text-blue-900',
@@ -3061,7 +3061,7 @@ export default function EventDetail() {
     if (!r.event) {
       const last = (event?.signals || []).length <= 1
       setNotice({ tone: 'resolved', ref, name, title: `Resolved: ${ref} is ${name}`,
-        body: `${name} is not investigated case by case, so ${last ? 'this event is closed' : 'this report left the event'} without verification or investigation. It is followed in Epi Trends, where a rise in cases raises an alert. The sub-county team was emailed. If someone should check on the patient, assign a follow-up task.` })
+        body: `${name} is not investigated case by case, so ${last ? 'this event is closed' : 'this report left the event'} without verification or investigation. It is followed in Epi Trends, where a rise in cases raises an alert. The sub-county team was emailed. If someone should check on the person, assign a follow-up task.` })
     } else if (r.suspected_disease && event && r.suspected_disease !== event.disease) {
       setNotice({ tone: 'info', title: `${ref}: ${name}`, body: `This event now continues as ${name}. The risk score was updated, and questions that differ were reset.` })
     } else {
@@ -3159,7 +3159,7 @@ export default function EventDetail() {
       setEvent(updated)
       setInv(await getInvestigation(event.id))
       setChoice(null)
-      showToast(action === 'discard' ? 'Signal discarded. If the patient still needs care, refer them below.' : `${ACTION_LABELS[action]} done`)
+      showToast(action === 'discard' ? 'Signal discarded. If the person still needs care, refer them below.' : `${ACTION_LABELS[action]} done`)
       return true
     } catch (e) {
       fail(e, 'Could not update the event')
@@ -3282,7 +3282,7 @@ export default function EventDetail() {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${p}`)
   }, [shown, eventId])
   // Tasks (KRCS 20 Nov 2026): assigned in Field investigation and Response & close, not in Decision; after a discard a
-  // CHA can still refer the patient (a Referral task for the CHP), shown at the step the signal was discarded at
+  // CHA can still refer the person (a Referral task for the CHP), shown at the step the signal was discarded at
   const discardedAt = (stepInfo?.states || []).indexOf('discarded') + 1
   const showTasks = (shown === 4 || shown === 6) ? inv?.tasks?.see !== false : status === 'Closed' && event.outcome === 'Discarded' && shown === discardedAt
 
@@ -3357,7 +3357,7 @@ export default function EventDetail() {
               } catch (err) { showToast(err.message || 'Could not split the report', true) }
             }}
             onConfirmed={(r) => {
-              showToast(r.pathway === 'Referral' ? `${r.diseaseName} confirmed. Refer the patient next.` : `${r.diseaseName} confirmed. Answer its questions next.`)
+              showToast(r.pathway === 'Referral' ? `${r.diseaseName} confirmed. Refer the person next.` : `${r.diseaseName} confirmed. Answer its questions next.`)
               refreshEvent()
             }}
             onReferred={() => { showToast('Referral sent. The case is closed; the CHP chooses the nearest facility and updates the referral.'); refreshEvent() }}

@@ -233,7 +233,7 @@ def send_disease_changed(event_name, old_name, new_name, changed_by=None):
 		priority = in_scope(doc.disease, doc.sub_county, "Field")
 		subject = f"{event_name} is now {new_name} (was {old_name}), {doc.sub_county or 'location missing'}"
 		next_step = (f"It is a priority disease: answer its questions in AI triage, then start the field investigation."
-			if priority else "It is not a priority disease: a CHP is asked to refer the patient to the nearest health facility, "
+			if priority else "It is not a priority disease: a CHP is asked to refer the person to the nearest health facility, "
 			"and the case is closed.")
 		html = (f'<p style="font-size:15px">{escape_html(get_fullname(changed_by))} changed the suspected disease of '
 			f'{escape_html(event_name)}. {escape_html(next_step)}</p>'
@@ -486,7 +486,7 @@ def send_escalation(event_name, reason, escalated_by):
 			])
 			+ _button(_link(doc.name), "Open the event")
 			+ '<p style="font-size:12px;color:#6b7280;margin-top:16px">Sent by the KRCS AI-enabled surveillance system. '
-			'Patient names are not included.</p>'
+			'Names of affected people are not included.</p>'
 		)
 		_send([c.email for c in contacts], subject, html, doc.name,
 			[c.phone for c in contacts if c.phone],

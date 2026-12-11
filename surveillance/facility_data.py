@@ -98,6 +98,73 @@ def _upload_shape(d):
 		"summary": summary}
 
 
+@frappe.whitelist()
+def download_template(kind="Cases"):
+	"""A blank Excel file in the layout the upload expects, for HIS officers who cannot export from KHIS
+	(KRCS UAT 8 Dec 2026). kind: Cases (MOH 505 cases and deaths) or Reporting (did the facility report each week).
+	The layout is the one parse_moh505_file / parse_reporting_file read, so a filled template uploads like a KHIS export."""
+	require_capability(CAP)
+	import io
+	from datetime import timedelta
+	from openpyxl import Workbook
+	from openpyxl.styles import Alignment, Font, PatternFill
+	from surveillance.anomaly.diseases import to_key
+
+	kind = "Reporting" if kind == "Reporting" else "Cases"
+	this_monday = week_start(today())
+	weeks = [this_monday - timedelta(days=7 * i) for i in range(8, 0, -1)]   # the last 8 completed weeks
+	week_labels = [f"Week {w.isocalendar()[1]} {w} - {w + timedelta(days=6)}" for w in weeks]
+
+	wb = Workbook()
+	ws = wb.active
+	ws.title = "Reporting rate" if kind == "Reporting" else "MOH 505"
+	ws["A1"] = "TYPE THE FACILITY NAME HERE"   # the parser reads the facility from the first cell (row 1)
+	ws["A1"].font = Font(bold=True, color="C00000")
+	if kind == "Reporting":
+		headers = ["periodname", "MOH 505 Expected reports", "MOH 505 Actual reports"]
+	else:
+		# only diseases the system tracks AND whose name the upload maps back to the same disease
+		cols = []
+		for d in frappe.get_all("Alert Threshold Config", fields=["name", "disease_name"], order_by="disease_name asc"):
+			label = (d.disease_name or "").strip()
+			if label and to_key(label) == d.name and "," not in label and "_" not in label:
+				cols.append(label)
+		headers = ["periodname"]
+		for label in cols:
+			for age in ("<5 yrs", ">5 yrs"):
+				headers += [f"MOH 505_{label} {age}, Cases", f"MOH 505_{label} {age}, Deaths"]
+	head_row = 3
+	for j, h in enumerate(headers, start=1):
+		c = ws.cell(row=head_row, column=j, value=h)
+		c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="EE2435")
+		c.alignment = Alignment(wrap_text=True, vertical="top")
+	for i, label in enumerate(week_labels, start=head_row + 1):
+		ws.cell(row=i, column=1, value=label)
+	ws.column_dimensions["A"].width = 38
+	ws.freeze_panes = ws.cell(row=head_row + 1, column=2)
+
+	info = wb.create_sheet("How to fill this in")
+	lines = ["How to fill in this file", "",
+		"1. Cell A1 of the first sheet: type the facility name, the same as under Facility Data > Facilities (keep it to the name used in KHIS).",
+		"2. Keep the header row (row 3) as it is. Do not rename, remove or reorder columns.",
+		"3. One row per epi week. The week rows already listed are the last 8 completed weeks; you can add more rows in the same format: Week <number> <Monday date> - <Sunday date>.",
+		"4. " + ("Type 1 if the facility sent its MOH 505 report that week, 0 if it did not." if kind == "Reporting" else
+			"Type the number of cases and deaths for each disease and age group. Type 0 when the facility reported but had no cases. A completely blank week is read as not reported."),
+		"5. Save as .xlsx and upload it on the Upload files tab. Nothing changes until you confirm the preview.", "",
+		"Facilities the system knows (use one of these names in cell A1):"]
+	lines += [f"   {f}" for f in frappe.get_all(FACILITY, filters={"is_active": 1}, pluck="name", order_by="name asc")]
+	for i, line in enumerate(lines, start=1):
+		info.cell(row=i, column=1, value=line)
+	info["A1"].font = Font(bold=True, size=13)
+	info.column_dimensions["A"].width = 120
+
+	buf = io.BytesIO()
+	wb.save(buf)
+	frappe.response["filename"] = f"MOH505_{'reporting_rate' if kind == 'Reporting' else 'cases'}_template.xlsx"
+	frappe.response["filecontent"] = buf.getvalue()
+	frappe.response["type"] = "binary"
+
+
 @frappe.whitelist(methods=["POST"])
 def preview_upload(file_url):
 	"""Read an uploaded file and record it as an IDSR Upload, without changing any data yet."""

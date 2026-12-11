@@ -171,18 +171,18 @@ export function EventTasksPanel() {
         )}
         {canRefer && (
           <button type="button" onClick={() => ctx.openAssign({ type: 'Referral', lockType: true })} className={BTN_SECONDARY}>
-            <Plus className="w-4 h-4" aria-hidden="true" /> Refer the patient
+            <Plus className="w-4 h-4" aria-hidden="true" /> Refer the person
           </button>
         )}
       </div>
       {canRefer && (
-        <p className="mt-2 text-sm text-gray-900">The signal was discarded. If the patient still needs care, ask the CHP to refer them to a health facility.</p>
+        <p className="mt-2 text-sm text-gray-900">The signal was discarded. If the person still needs care, ask the CHP to refer them to a health facility.</p>
       )}
 
       {closed && canAssign && !hasFollowups && (
         <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
           <p className="text-sm text-gray-700">
-            <span className="font-medium">Follow-up after closing.</span> Check on the patient and look for new cases for 7 to 21 days.
+            <span className="font-medium">Follow-up after closing.</span> Check on the person and look for new cases for 7 to 21 days.
           </p>
           <button type="button" onClick={ctx.openFollowups} className={BTN_PRIMARY}>
             <CalendarClock className="w-4 h-4" aria-hidden="true" /> Schedule follow-ups
@@ -397,7 +397,7 @@ function AssignDialog({ eventId, prefill, assignees, onClose, onSaved, onError }
         </div>
 
         <div>
-          <Label htmlFor="task-notes" hint="Optional. Do not write patient names or phone numbers.">Instructions</Label>
+          <Label htmlFor="task-notes" hint="Optional. Do not write names or phone numbers.">Instructions</Label>
           <textarea id="task-notes" rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className={TEXTAREA} />
         </div>
 
@@ -439,7 +439,7 @@ function FollowupDialog({ eventId, days: defaultDays, assignees, onClose, onSave
   return (
     <Dialog title="Schedule follow-ups" onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-gray-600">One check-in on each chosen day after today: check on the patient and look for new cases.</p>
+        <p className="text-sm text-gray-600">One check-in on each chosen day after today: check on the person and look for new cases.</p>
         <div>
           <Label>Check-in days</Label>
           <div className="flex flex-wrap gap-2">
@@ -456,7 +456,7 @@ function FollowupDialog({ eventId, days: defaultDays, assignees, onClose, onSave
           <AssigneeSelect id="fu-assignee" assignees={assignees} value={assignedTo} onChange={setAssignedTo} />
         </div>
         <div>
-          <Label htmlFor="fu-notes" hint="Optional. Do not write patient names or phone numbers.">Instructions</Label>
+          <Label htmlFor="fu-notes" hint="Optional. Do not write names or phone numbers.">Instructions</Label>
           <textarea id="fu-notes" rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className={TEXTAREA} />
         </div>
         <div className="flex justify-end gap-2 pt-1">

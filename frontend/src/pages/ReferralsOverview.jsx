@@ -134,13 +134,13 @@ function ReferralDetails({ row: r, onClose }) {
               <Row label="Disease">{r.disease || '—'}</Row>
               <Row label="Facility">{r.facility || '—'}</Row>
               <Row label="Why referred"><span className="whitespace-pre-wrap">{r.reason || r.instructions || '—'}</span></Row>
-              <Row label="Patients">{patients || '—'}</Row>
+              <Row label="Persons">{patients || '—'}</Row>
               <Row label="Place">{[r.area, r.subCountyName].filter(Boolean).join(', ') || '—'}</Row>
               <Row label="CHP">{r.assignedToName || '—'}{r.unit ? ` (${r.unit})` : ''}</Row>
               <Row label="Referred by">{r.selfMade ? 'The CHP, on their own' : (r.assignedBy || '—')}, {longDate(r.createdOn)}</Row>
               <Row label="Due"><span className={r.overdue ? 'font-semibold text-red-700' : ''}>{longDate(r.dueDate)}</span></Row>
               <Row label="Outcome">
-                {r.outcome || (r.state === 'ongoing' ? 'Waiting to hear if the patient reached the facility' : 'No note recorded')}
+                {r.outcome || (r.state === 'ongoing' ? 'Waiting to hear if the person reached the facility' : 'No note recorded')}
                 {r.completedOn && <span className="block text-gray-700">Updated {longDate(r.completedOn)}</span>}
               </Row>
               <Row label="Follow-up">

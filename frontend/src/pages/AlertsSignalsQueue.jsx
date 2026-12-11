@@ -441,6 +441,12 @@ export default function AlertsSignalsQueue() {
                                 by {ev.escalation.by || '—'}{ev.escalation.on ? ` · ${relTime(ev.escalation.on)}` : ''}
                               </span>
                             )}
+                            {ev.discard && (
+                              <span className="block max-w-[14rem] text-xs text-gray-700 mt-1" title={ev.discard.reason}>
+                                {ev.discard.reason ? <span className="block truncate">Reason: {ev.discard.reason}</span> : null}
+                                by {ev.discard.by || '—'}{ev.discard.on ? ` · ${relTime(ev.discard.on)}` : ''}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-3.5 text-right whitespace-nowrap">
                             <Link to={{ pathname: `/alerts-signals/${encodeURIComponent(ev.id)}`, search: detailsSearch() }} onClick={(e) => e.stopPropagation()}

@@ -48,7 +48,7 @@ export default function TaskUpdate({ task, onSaved, onCancel, onError }) {
         value={outcome}
         onChange={(e) => setOutcome(e.target.value)}
         aria-label="What happened"
-        placeholder={needsReason ? 'Why could it not be completed? (required)' : 'What happened? (e.g. patient reached the facility, no new cases)'}
+        placeholder={needsReason ? 'Why could it not be completed? (required)' : 'What happened? (e.g. person reached the facility, no new cases)'}
         className={TEXTAREA}
       />
       <p className="text-xs text-gray-400">Do not write names or phone numbers.</p>

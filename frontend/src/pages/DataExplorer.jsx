@@ -149,7 +149,8 @@ export default function DataExplorer() {
       } else {
         const cols = dataset === 'reports'
           ? [['Report ID', 'id'], ['Date', 'date'], ['Disease', 'diseaseName'], ['Sub-county', 'subCounty'], ['County', 'county'],
-            ['Location', 'location'], ['Channel', 'channel'], ['Status', 'status'], ['People affected', 'affected'], ['Deaths', 'deaths']]
+            ['Location', 'location'], ['Channel', 'channel'], ['Status', 'status'], ['People affected', 'affected'], ['Deaths', 'deaths'],
+            ['Discard reason', 'discardReason'], ['Discarded by', 'discardedBy'], ['Discarded on', 'discardedOn']]
           : [['Week starting', 'week'], ['Epi week', 'epiWeek'], ['Source', 'sourceLabel'], ['Disease', 'diseaseName'],
             ['Sub-county', 'subCounty'], ['County', 'county'], ['Cases and reports', 'count'], ['People affected', 'affected'], ['Deaths', 'deaths']]
         await exportCsv(`data-explorer-${dataset}-${stamp}.csv`, rows, cols.map(([l, key]) => ({ label: l, value: (r) => r[key] })), opts)
@@ -328,7 +329,7 @@ export default function DataExplorer() {
                 <thead>
                   {dataset === 'reports' ? (
                     <tr>{th('Report ID')}{th('Date', 'week')}{th('Disease', 'disease')}{th('Sub-county', 'sub_county')}
-                      {th('Location')}{th('Channel')}{th('Status')}{th('Affected', 'affected', true)}{th('Deaths', 'deaths', true)}</tr>
+                      {th('Location')}{th('Channel')}{th('Status')}{th('Discarded')}{th('Affected', 'affected', true)}{th('Deaths', 'deaths', true)}</tr>
                   ) : (
                     <tr>{th('Week', 'week')}{th('Source')}{th('Disease', 'disease')}{th('Sub-county', 'sub_county')}
                       {th('Cases and reports', 'count', true)}{th('Affected', 'affected', true)}{th('Deaths', 'deaths', true)}</tr>
@@ -344,6 +345,7 @@ export default function DataExplorer() {
                       <td className={TD}>{r.location || '—'}</td>
                       <td className={TD}>{r.channel || '—'}</td>
                       <td className={TD}>{r.status || '—'}</td>
+                      <td className={TD}>{r.discardedOn ? <>{r.discardReason || 'No reason recorded'}<span className="block text-xs text-gray-700">{r.discardedBy ? `${r.discardedBy}, ` : ''}{fmtDate(r.discardedOn)}</span></> : '—'}</td>
                       <td className={`${TD} text-right tabular-nums`}>{r.affected}</td>
                       <td className={`${TD} text-right tabular-nums`}>{r.deaths}</td>
                     </tr>

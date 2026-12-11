@@ -37,7 +37,7 @@ export default function Referrals() {
     <AppShell>
       <PageTitle
         title="Referral Management"
-        subtitle="Patients you referred to a health facility, for care or to have a sample collected. Update each one when you know if they reached the facility."
+        subtitle="People you referred to a health facility, for care or to have a sample collected. Update each one when you know if they reached the facility."
         action={<button type="button" onClick={() => setAdding(true)} className={BTN_PRIMARY}><Plus className="w-4 h-4" aria-hidden="true" /> New referral</button>}
       />
 
@@ -46,7 +46,7 @@ export default function Referrals() {
       ) : !data ? <Skeleton /> : !tasks.length ? (
         <div className={`${CARD} p-12 text-center`}>
           <p className="text-sm font-medium text-gray-900">No referrals yet</p>
-          <p className="text-sm text-gray-500 mt-1">When you send a patient to a facility, record it here. Referrals your officer asks you to make also appear here.</p>
+          <p className="text-sm text-gray-500 mt-1">When you send a person to a facility, record it here. Referrals your officer asks you to make also appear here.</p>
         </div>
       ) : (
         // a table with grid lines and a serial number, like Signals Captured and Follow-ups (KRCS 18 Nov 2026);
@@ -163,7 +163,7 @@ function ReferralUpdate({ task, onCancel, onSaved, onError }) {
         </label>
       )}
       <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={TEXTAREA}
-        placeholder={needsNote ? 'Why did the patient not reach the facility? (required)' : 'Note (optional), e.g. seen by a clinician, sample taken'} />
+        placeholder={needsNote ? 'Why did the person not reach the facility? (required)' : 'Note (optional), e.g. seen by a clinician, sample taken'} />
       <p className="text-xs text-gray-400">Do not write names or phone numbers.</p>
       <div className="flex gap-2">
         <button type="button" onClick={save} disabled={saving || (needsNote && !note.trim()) || (needsFacility && !facility.trim())} className={BTN_PRIMARY}>{saving ? 'Saving…' : 'Save'}</button>
@@ -229,7 +229,7 @@ function NewReferral({ onClose, onSaved, onError }) {
             </label>
           </div>
           <label className="block">
-            <span className="block text-sm font-medium text-gray-800 mb-1">Why was the patient referred?</span>
+            <span className="block text-sm font-medium text-gray-800 mb-1">Why was the person referred?</span>
             <textarea rows={2} value={form.reason} onChange={(e) => set({ reason: e.target.value })} className={TEXTAREA}
               placeholder="e.g. Severe dehydration from watery diarrhoea; sample collection" />
           </label>

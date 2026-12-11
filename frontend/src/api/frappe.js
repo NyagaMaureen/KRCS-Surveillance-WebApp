@@ -1170,6 +1170,17 @@ export async function splitReport(eventId, signalId, reason) {
 
 const FD = '/api/method/surveillance.facility_data'
 
+// The blank Excel layout the upload expects: kind Cases (MOH 505) or Reporting (reporting rate)
+export async function downloadFacilityTemplate(kind) {
+  const res = await fetch(`${BASE}${FD}.download_template?kind=${encodeURIComponent(kind)}`, { credentials: 'same-origin' })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(extractErrorMessage(data))
+  }
+  const name = ((res.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)"?/) || [])[1] || `MOH505_${kind}_template.xlsx`
+  saveBlob(await res.blob(), name)
+}
+
 export async function previewFacilityUpload(fileUrl) {
   return callMethodPost(`${FD}.preview_upload`, { file_url: fileUrl })
 }

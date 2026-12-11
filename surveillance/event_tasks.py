@@ -191,7 +191,7 @@ def create_task(event, task_type, title, assigned_to, due_date, instructions=Non
 		step_phase=None, step_no=None):
 	doc = _event(event, referral=True)
 	if task_type != "Referral" and not has_capability("assign_event_tasks"):
-		frappe.throw(_("After a discard you can only refer the patient."), frappe.PermissionError)
+		frappe.throw(_("After a discard you can only refer the person."), frappe.PermissionError)
 	t = _insert(doc, task_type, title, assigned_to, due_date, instructions, facility, urgency, step_phase, step_no)
 	_log(doc, "Task assigned", f"{t.task_type}: {t.title} → {get_fullname(t.assigned_to)}, due {t.due_date}")
 	notify_assigned(t.name)
@@ -207,7 +207,7 @@ def create_followups(event, assigned_to, days=None, instructions=None):
 		frappe.throw(_("Choose at least one follow-up day."))
 	names = []
 	for d in sorted(set(day_list)):
-		t = _insert(doc, "Follow-up", f"Day {d} follow-up: check the patient and look for new cases", assigned_to,
+		t = _insert(doc, "Follow-up", f"Day {d} follow-up: check the person and look for new cases", assigned_to,
 			add_days(nowdate(), d), instructions)
 		names.append(t.name)
 	_log(doc, "Follow-ups scheduled", f"Days {', '.join(map(str, sorted(set(day_list))))} → {get_fullname(assigned_to)}")
@@ -252,7 +252,7 @@ def update_task(task, status=None, outcome=None, due_date=None, assigned_to=None
 		from surveillance.fhw import on_referral_created
 		on_referral_created(t)   # the facility's FHWs are told
 	if t.task_type == "Referral" and t.status in ("In progress", "Done") and not (t.facility or "").strip():
-		frappe.throw(_("Choose the health facility the patient was referred to."))
+		frappe.throw(_("Choose the health facility the person was referred to."))
 	if progress is not None and str(progress) != "":
 		p = max(0, min(100, cint(progress)))
 		if p != cint(t.get("progress")):
@@ -424,7 +424,7 @@ def create_referral(facility, reason, case_report=None, age_group=None, sex=None
 	if not facility:
 		frappe.throw(_("Enter the health facility."))
 	if not reason:
-		frappe.throw(_("Say briefly why the patient was referred."))
+		frappe.throw(_("Say briefly why the person was referred."))
 	people = cint(people) if people not in (None, "") else None   # number of people referred (KRCS review, Nov 2026)
 	if people is not None and people < 1:
 		frappe.throw(_("Number of people referred must be at least 1."))
@@ -454,7 +454,7 @@ def create_referral(facility, reason, case_report=None, age_group=None, sex=None
 	}).insert(ignore_permissions=True)
 	if event:
 		_log(frappe.get_doc("Surveillance Event", event), "Referral recorded",
-			f"{get_fullname(user)} referred a patient to {facility}: {reason}")
+			f"{get_fullname(user)} referred a person to {facility}: {reason}")
 	return _shape(t)
 
 

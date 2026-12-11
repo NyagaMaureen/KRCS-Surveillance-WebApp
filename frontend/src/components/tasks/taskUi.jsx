@@ -8,9 +8,9 @@ export const LINK_BTN = `text-sm font-medium text-red-600 hover:text-red-700 hov
 
 export const TASK_TYPES = [
   { key: 'Field visit', hint: 'Visit the household, confirm the case, find contacts', defaultTitle: 'Visit the household and confirm the case' },
-  { key: 'Referral', hint: 'Send the patient to a health facility for care or a sample', defaultTitle: 'Refer the patient to a health facility' },
+  { key: 'Referral', hint: 'Send the person to a health facility for care or a sample', defaultTitle: 'Refer the person to a health facility' },
   { key: 'Sample collection', hint: 'Done at a facility by a surveillance officer or health worker', defaultTitle: 'Collect a sample at the facility' },
-  { key: 'Follow-up', hint: 'Check on the patient and look for new cases', defaultTitle: 'Follow up on the patient' },
+  { key: 'Follow-up', hint: 'Check on the person and look for new cases', defaultTitle: 'Follow up on the person' },
   { key: 'Other', hint: 'Anything else', defaultTitle: '' },
 ]
 

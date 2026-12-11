@@ -274,12 +274,20 @@ def _query_reports(a, names, paged=True):
 	size = min(cint(a.page_size) or 25, 200)
 	limit = f"limit {size} offset {max(cint(a.page), 0) * size}" if paged else f"limit {MAX_EXPORT}"
 	rows = frappe.db.sql(f"""select cr.name, cr.report_date, cr.creation, cr.suspected_disease, cr.status, cr.channel,
-			cr.signal_type, cr.affected_count, cr.deaths_count, cr.location_name, sc.sub_county_name, sc.county
-		from {REPORT_FROM} where {where} order by {sort} {order}, cr.creation desc {limit}""", values, as_dict=True)
+			cr.signal_type, cr.affected_count, cr.deaths_count, cr.location_name, sc.sub_county_name, sc.county,
+			dsc.reason as discard_reason, dsc.by as discard_by, dsc.at as discard_on
+		from {REPORT_FROM}
+		left join (select s.ref, max(e.decision_reason) as reason, max(e.decided_by) as `by`, max(e.decided_on) as `at`
+			from `tabSurveillance Signal` s join `tabSurveillance Event` e on e.name = s.event
+			where s.source = 'Field' and e.outcome = 'Discarded' group by s.ref) dsc on dsc.ref = cr.name
+		where {where} order by {sort} {order}, cr.creation desc {limit}""", values, as_dict=True)
 	out = [{"id": r.name, "date": str(r.report_date or getdate(r.creation)), "disease": r.suspected_disease,
 		"diseaseName": names.get(r.suspected_disease, r.suspected_disease) if r.suspected_disease else "Not classified",
 		"status": r.status, "channel": r.channel, "signalType": r.signal_type, "affected": r.affected_count or 0,
-		"deaths": r.deaths_count or 0, "location": r.location_name, "subCounty": r.sub_county_name, "county": r.county}
+		"deaths": r.deaths_count or 0, "location": r.location_name, "subCounty": r.sub_county_name, "county": r.county,
+		# a signal discarded at verification: why, who and when (KRCS UAT 8 Dec 2026)
+		"discardReason": r.discard_reason or None, "discardedBy": frappe.utils.get_fullname(r.discard_by) if r.discard_by else None,
+		"discardedOn": str(r.discard_on) if r.discard_on else None}
 		for r in rows]
 	return out, {"rows": totals.n, "count": totals.n, "affected": int(totals.af), "deaths": int(totals.de)}, where, values
 
