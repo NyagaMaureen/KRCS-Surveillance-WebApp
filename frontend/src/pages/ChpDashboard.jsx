@@ -100,7 +100,7 @@ export default function ChpDashboard() {
                     <IconBubble icon={FileText} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-gray-900">
-                        {r.disease ? `Suspected ${r.disease.replace(/^suspected\s+/i, '')}` : 'Not matched to a disease yet'}
+                        {r.symptoms.length > 0 ? 'Health signal reported' : 'Signal reported'}
                       </p>
                       {r.symptoms.length > 0 && (
                         <p className="text-xs text-gray-600 mt-0.5">

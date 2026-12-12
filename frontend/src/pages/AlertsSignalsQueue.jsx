@@ -11,9 +11,10 @@ import { FOCUS, BTN_SECONDARY, EmptyState } from '../components/surveillance/ui'
 
 const SEVERITY_RANK = { critical: 0, high: 1, standard: 2 }
 const SEVERITIES = [
-  { key: 'critical', label: 'Critical' },
-  { key: 'high', label: 'High' },
-  { key: 'standard', label: 'Normal' },
+  { key: 'Very high', label: 'Risk 75 and above' },
+  { key: 'High', label: 'Risk 50 to 74' },
+  { key: 'Medium', label: 'Risk 25 to 49' },
+  { key: 'Low', label: 'Risk below 25' },
 ]
 // The channel is where each report came from: Mobile, WhatsApp, Web, SMS, USSD, or CBS / EMR for those feeds
 const channelsOf = (e) => (e.channels && e.channels.length ? e.channels : (e.sources || []).map((x) => (x === 'Field' ? 'Field report' : x)))
@@ -25,9 +26,10 @@ const TABS = [
   { key: 'new', label: 'To review', statuses: ['New'] },
   { key: 'verified', label: 'Verified', statuses: ['Verified'] },   // Confirm and save done: waiting for AI triage
   { key: 'investigating', label: 'In the field', statuses: ['Investigating'] },
-  { key: 'confirmed', label: 'Confirmed', statuses: ['Confirmed'] },
+  { key: 'confirmed', label: 'Confirmed', statuses: ['Confirmed', 'Closed'], match: (e) => e.status === 'Confirmed' || (e.status === 'Closed' && e.outcome === 'Responded') },   // confirmed events, still open or already closed
   { key: 'escalated', label: 'Escalated', statuses: ['Escalated'] },
-  { key: 'closed', label: 'Closed', statuses: ['Closed'] },
+  { key: 'closed', label: 'Closed', statuses: ['Closed'], outcome: (o) => o !== 'Discarded' },   // responded, not confirmed, referred
+  { key: 'discarded', label: 'Discarded', statuses: ['Closed'], outcome: (o) => o === 'Discarded' },   // false signals, discarded at verification
   { key: 'all', label: 'All', statuses: null },
 ]
 
@@ -42,11 +44,17 @@ const EMPTY_TEXT = {
   new: 'No events waiting. New reports arrive every hour.',
   verifying: 'No events are being verified right now.',
   investigating: 'No field investigations under way.',
-  confirmed: 'No confirmed events.',
+  confirmed: 'No confirmed events, open or closed.',
   escalated: 'No escalated events.',
-  closed: 'No closed or discarded events.',
+  closed: 'No closed events.',
+  discarded: 'No discarded signals.',
   all: 'No events yet.',
 }
+
+/** Is this event in the tab? A tab is a status, and for Closed also the outcome (Discarded has its own tab). */
+const inTab = (t, e) => (t.match ? t.match(e) : t.statuses.includes(e.status) && (!t.outcome || t.outcome(e.outcome)))
+
+const closedInWeek = (e) => e.status === 'Closed' && time(e.closedAt) >= Date.now() - 7 * 24 * 3600 * 1000   // closed or discarded in the last 7 days
 
 const REFRESH_MS = 5 * 60 * 1000
 const time = (v) => parseDate(v)?.getTime() || 0
@@ -131,6 +139,7 @@ export default function AlertsSignalsQueue() {
   const scParam = params.get('sc')   // sub-county; 'all' = every one the user can see (KRCS 19 Nov 2026)
   const sevFilter = SEVERITIES.some((s) => s.key === params.get('sev')) ? params.get('sev') : ''
   const overdueOnly = params.get('overdue') === '1'
+  const weekOnly = params.get('wk') === '1'   // the "this week" cards open the list of exactly those events
 
   const [events, setEvents] = useState([])
   const [counts, setCounts] = useState(null)
@@ -223,22 +232,23 @@ export default function AlertsSignalsQueue() {
   const scEvents = useMemo(() => (subCounty ? events.filter((e) => scMatch.has(scKey(e.subCounty))) : events), [events, subCounty, scMatch])
   // nothing verified yet: officers start on To review, so they never think there is nothing to check (KRCS 27 Nov 2026)
   const tab = tabParam || (defaultTab === 'verified' && updatedAt && !scEvents.some((e) => e.status === 'Verified') ? 'new' : defaultTab)
-  const statuses = TABS.find((t) => t.key === tab).statuses
+  const activeTab = TABS.find((t) => t.key === tab)
   const subCountyOptions = useMemo(() => (area.locked ? area.subCounties.map((x) => x.name)
     : [...new Set(events.map((e) => e.subCounty).filter(Boolean))].sort()), [area, events])
   const overdueCount = useMemo(() => scEvents.filter((e) => waitInfo(e)?.state === 'over').length, [scEvents])
 
   const visibleEvents = useMemo(() => {
     let list = scEvents
-    if (statuses) list = list.filter((e) => statuses.includes(e.status))
-    if (sevFilter) list = list.filter((e) => e.severity === sevFilter)
+    if (activeTab.statuses) list = list.filter((e) => inTab(activeTab, e))
+    if (sevFilter) list = list.filter((e) => e.risk?.level === sevFilter)
     if (channel) list = list.filter((e) => channelsOf(e).includes(channel))
     if (unit) list = list.filter((e) => (e.units || []).some((u) => u.id === unit))
     if (overdueOnly) list = list.filter((e) => waitInfo(e)?.state === 'over')
+    if (weekOnly && (tab === 'closed' || tab === 'discarded')) list = list.filter(closedInWeek)
     const sorted = sortEvents(list, sort)
     // officers: verified signals first in any list (they are waiting for AI triage)
     return isCha ? sorted : [...sorted.filter((e) => e.status === 'Verified'), ...sorted.filter((e) => e.status !== 'Verified')]
-  }, [scEvents, statuses, sevFilter, channel, unit, overdueOnly, sort, isCha])
+  }, [scEvents, activeTab, tab, weekOnly, sevFilter, channel, unit, overdueOnly, sort, isCha])
   const channelOptions = useMemo(() => [...new Set(scEvents.flatMap(channelsOf))].sort(), [scEvents])
   const unitOptions = useMemo(() => {   // only the health units in the chosen sub-county (Elizabeth, 19 Nov 2026)
     const seen = new Map()
@@ -246,7 +256,7 @@ export default function AlertsSignalsQueue() {
     return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
   }, [scEvents])
 
-  const tabCount = (t) => (t.statuses ? scEvents.filter((e) => t.statuses.includes(e.status)).length : scEvents.length)
+  const tabCount = (t) => (t.statuses ? scEvents.filter((e) => inTab(t, e)).length : scEvents.length)
 
   const filtersActive = !!(q || disease || channel || unit || sevFilter || overdueOnly || scParam)
   const clearFilters = () => {
@@ -267,14 +277,15 @@ export default function AlertsSignalsQueue() {
   const [PAGE, setPAGE] = useState(10)
   const lastPage = Math.max(0, Math.ceil(visibleEvents.length / PAGE) - 1)
   const pageRows = visibleEvents.slice(page * PAGE, page * PAGE + PAGE)
-  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000
-  const closedThisWeek = events.filter((e) => e.status === 'Closed' && time(e.closedAt || e.modified || e.lastSeen) >= weekAgo).length
+  const closedThisWeek = scEvents.filter((e) => closedInWeek(e) && e.outcome !== 'Discarded').length
+  const discardedThisWeek = scEvents.filter((e) => closedInWeek(e) && e.outcome === 'Discarded').length
   const stats = [
-    { key: 'all', label: 'All statuses', value: events.length },
+    { key: 'all', label: 'All statuses', value: scEvents.length },
     { key: 'new', label: 'To review', value: tabCount(TABS[0]) },
     { key: 'verified', label: 'Verified', value: tabCount(TABS[1]) },
     { key: 'investigating', label: 'In the field', value: tabCount(TABS[2]) },
     { key: 'closed', label: 'Closed this week', value: closedThisWeek },
+    { key: 'discarded', label: 'Discarded this week', value: discardedThisWeek },
     { key: 'overdue', label: 'Overdue', value: overdueCount },
   ]
   if (!isCha && !isMoh) {   // officers: Verified right after All (KRCS 19 Nov 2026)
@@ -322,7 +333,7 @@ export default function AlertsSignalsQueue() {
               const alarm = key === 'overdue' && value > 0
               return (
                 <button key={key} aria-pressed={on}
-                  onClick={() => key === 'overdue' ? setParam({ overdue: overdueOnly ? '' : '1', tab: 'all' }) : setParam({ tab: key === defaultTab ? '' : key, overdue: '' })}
+                  onClick={() => key === 'overdue' ? setParam({ overdue: overdueOnly ? '' : '1', tab: 'all', wk: '' }) : setParam({ tab: key, overdue: '', wk: key === 'closed' || key === 'discarded' ? '1' : '' })}
                   className={`rounded-xl text-center px-4 py-3 text-white ${on ? 'bg-red-700 ring-2 ring-red-300' : 'bg-red-600 hover:bg-red-700'} ${FOCUS}`}>
                   <span className="block text-[11px] font-bold uppercase tracking-wide">{label}{alarm && <span className="ml-1.5 rounded bg-white/25 px-1 normal-case">act now</span>}</span>
                   <span className="block text-2xl font-bold tabular-nums mt-1">{loading ? '–' : value}</span>
@@ -337,7 +348,7 @@ export default function AlertsSignalsQueue() {
               <input value={searchText} onChange={(e) => setSearchText(e.target.value)} type="text" aria-label="Search events" placeholder="Search by disease, place or ID"
                 className={`w-full h-9 bg-gray-50 border border-gray-100 rounded-lg pl-9 pr-3 text-sm ${FOCUS}`} />
             </div>
-            <select aria-label="Status" value={overdueOnly ? 'all' : tab} onChange={(e) => setParam({ tab: e.target.value === defaultTab ? '' : e.target.value, overdue: '' })} className={SELECT_SOFT}>
+            <select aria-label="Status" value={overdueOnly ? 'all' : tab} onChange={(e) => setParam({ tab: e.target.value, overdue: '', wk: '' })} className={SELECT_SOFT}>
               {TABS.map((t) => <option key={t.key} value={t.key}>{t.key === 'all' ? 'All statuses' : t.label}</option>)}
             </select>
             <select aria-label="Disease" value={disease} onChange={(e) => setParam({ disease: e.target.value })} className={SELECT_SOFT}>
@@ -367,7 +378,10 @@ export default function AlertsSignalsQueue() {
 
           <div className={`${card} p-4`}>
             <div className="flex items-center justify-between gap-3 mb-3">
-              <h2 className="text-sm font-medium text-gray-900">{title}</h2>
+              <h2 className="text-sm font-medium text-gray-900">{title}{weekOnly && (tab === 'closed' || tab === 'discarded') ? ' · last 7 days' : ''}</h2>
+              {weekOnly && (tab === 'closed' || tab === 'discarded') && (
+                <button type="button" onClick={() => setParam({ wk: '' })} className={`text-xs font-semibold text-red-700 hover:underline ${FOCUS}`}>Show all {tab === 'closed' ? 'closed' : 'discarded'}</button>
+              )}
               <select aria-label="Sort" value={sort} onChange={(e) => setParam({ sort: e.target.value === 'risk' ? '' : e.target.value })} className={`${SELECT_SOFT} h-8`}>
                 {SORTS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>

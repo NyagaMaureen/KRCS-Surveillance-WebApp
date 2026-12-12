@@ -70,7 +70,7 @@ export default function Reports() {
   const diseaseName = (key) => (key ? diseaseMap[key] || key : 'Unclassified illness')   // same wording as alerts and the reporter's screen
   // KRCS 17 Nov 2026: the disease shows once an officer chose it in AI triage; clear-cut common illnesses show the case
   // definition's disease; reports still in the Review Queue say "Being reviewed". Only for those who can see the disease.
-  const canSeeDisease = isChp || has('verify_suspected_disease') || has('see_suspected_disease')
+  const canSeeDisease = !isChp && (has('verify_suspected_disease') || has('see_suspected_disease'))   // never for CHPs (KRCS 17 Nov 2026)
   const diseaseShown = (r) => {
     if (r.classified_by === 'Officer' && r.suspected_disease) return { text: diseaseName(r.suspected_disease) }
     if (r.status === 'Recorded' && r.suspected_disease) return { text: diseaseName(r.suspected_disease), note: 'by case definition' }
@@ -229,10 +229,12 @@ export default function Reports() {
           <option value="">All Status</option>
           {STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>
+        {canSeeDisease && (
         <select value={diseaseFilter} onChange={(e) => setDiseaseFilter(e.target.value)} aria-label="Suspected disease" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 min-w-0 max-w-full">
           <option value="">All Suspected Diseases</option>
           {diseaseOptions.filter((d) => d.active).map((d) => <option key={d.key} value={d.key}>{d.name}</option>)}
         </select>
+        )}
         <select value={regionFilter} onChange={(e) => setRegionFilter(e.target.value)} aria-label="Location" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 min-w-0 max-w-full">
           <option value="">All Locations</option>
           {Object.entries(regions).filter(([id]) => !area.locked || area.regions.includes(id)).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

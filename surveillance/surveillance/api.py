@@ -38,7 +38,16 @@ def get_my_profile():
         "sub_county_name": frappe.db.get_value("Sub County", sub_county, "sub_county_name") if sub_county else "",
         # CHPs and FHWs always report for their assigned area (server enforces it in locations.lock_to_assigned_area)
         "location_locked": is_field_staff(),
+        # the web form fills the signal type from the role: CHP = community signal, facility health worker = facility signal
+        "default_signal_type": _default_signal_type(),
     }
+
+
+def _default_signal_type():
+    from surveillance.locations import is_field_staff
+    if not is_field_staff():
+        return ""
+    return "Community Signal" if "CHP" in frappe.get_roles() else "Facility Signal"
 
 @frappe.whitelist()
 def get_channel_stats(days=30):

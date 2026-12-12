@@ -20,7 +20,8 @@ export const STATUS_STYLES = {
 // Statuses (KRCS 20 Nov 2026): New, Verified, Investigating, Confirmed, Escalated, Closed. A closed event says why
 // it closed (outcome): Responded, Not confirmed, Discarded or Referred.
 export const STATUS_LABELS = { Investigating: 'In the field' }
-export const statusLabel = (s, outcome) => (s === 'Closed' && outcome ? `Closed · ${outcome}` : STATUS_LABELS[s] || s)
+export const OUTCOME_LABELS = { Responded: 'Confirmed' }   // stored as Responded; people read "Closed · Confirmed"
+export const statusLabel = (s, outcome) => (s === 'Closed' && outcome === 'Discarded' ? 'Discarded' : s === 'Closed' && outcome ? `Closed · ${OUTCOME_LABELS[outcome] || outcome}` : STATUS_LABELS[s] || s)
 
 export function parseDate(v) {
   if (!v) return null

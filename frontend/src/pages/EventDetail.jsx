@@ -24,7 +24,7 @@ import {
 } from '../api/frappe'
 import { useCapabilities } from '../context/CapabilitiesContext'
 import ConsentQuestion, { consentOk, consentFields } from '../components/report/ConsentQuestion'
-import { FOCUS, parseDate, fmtDateTime, relTime } from '../data/eventHelpers'
+import { FOCUS, parseDate, fmtDateTime, relTime, statusLabel } from '../data/eventHelpers'
 import { removeEndBracket, afterSaidNo } from '../utils/text'
 
 // Animal events (unusual death/illness of animals) are counted in cases, not people.
@@ -2878,7 +2878,7 @@ function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold leading-tight sm:text-2xl">{event.diseaseName || String(event.title || '').split(' · ')[0]}</h1>
             <span className="inline-flex items-center rounded-full border border-white/70 bg-white/10 px-3 py-0.5 text-xs font-semibold">
-              {event.status === 'Closed' && event.outcome ? `Closed · ${event.outcome}` : STATUS_LABELS[event.status] || event.status}
+              {statusLabel(event.status, event.outcome)}
             </span>
             {!isCha && <TriageRisk risk={event.risk} event={event} />}
           </div>
@@ -3500,6 +3500,12 @@ export default function EventDetail() {
 
           <EventTasksProvider eventId={event.id} eventStatus={event.status} onChanged={refreshEvent} onToast={showToast}>
             {event.escalation && <EscalationNotice esc={event.escalation} isMoh={!!inv.isMoh} />}
+            {event.discard && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-900" role="note">
+                <b>Signal discarded.</b> {event.discard.reason ? <>Reason: {event.discard.reason}. </> : 'No reason was recorded. '}
+                By {event.discard.by || 'unknown'}{event.discard.on ? <> on {fmtDateTime(event.discard.on)}</> : null}.
+              </div>
+            )}
 
             <DecisionNotice notice={notice} onClose={() => setNotice(null)} />
 

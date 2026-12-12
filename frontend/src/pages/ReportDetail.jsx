@@ -79,10 +79,10 @@ function SupportingInfoItem({ item, onOpenImage, onRemove, picked, report, canAd
 }
 
 // one field of the report: label above, value below (three per row; wide = the full row)
-function Cell({ label, wide = false, span = false, children }) {
+function Cell({ label, wide = false, span = false, heading = false, children }) {
   return (
     <div className={wide ? 'sm:col-span-2 lg:col-span-3' : span ? 'sm:col-span-2' : ''}>
-      <dt className="text-xs font-bold text-gray-900 mb-1">{label}</dt>
+      <dt className={heading ? 'text-[15px] font-bold text-gray-900 mb-2' : 'text-xs font-bold text-gray-900 mb-1'}>{label}</dt>
       <dd className="text-sm text-gray-900">{children}</dd>
     </div>
   )
@@ -419,24 +419,30 @@ export default function ReportDetail() {
                         </div>
                       ))}
                     </Cell>
-                    <Cell label="Location">{report.location_name || '—'}</Cell>
-                    <Cell label="Community Health Unit">{report.community_health_unit ? (unitNames[report.community_health_unit] || report.community_health_unit) : 'None (not from a CHP)'}</Cell>
-                    <Cell label="Sub-county">{report.sub_county ? (subNames[report.sub_county] || report.sub_county) : '—'}</Cell>
-                    <Cell label="Region / County">{regionMap[report.region] || report.region || '—'}</Cell>
-                    <Cell label="GPS coordinates">
-                      {report.latitude != null && report.longitude != null && (Number(report.latitude) || Number(report.longitude)) ? (
-                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className="tabular-nums">{Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)}</span>
-                          <a href={`https://www.google.com/maps?q=${report.latitude},${report.longitude}`} target="_blank" rel="noopener noreferrer"
-                            className="font-semibold text-red-700 hover:underline">View on map</a>
-                        </span>
-                      ) : 'No GPS recorded'}
-                    </Cell>
-                    <Cell label="Reported by">
-                      <span className="block">{[report.reporter_name || report.reported_by, reporterRole].filter(Boolean).join(' \u00b7 ') || '—'}</span>
-                      {report.phone_number && <span className="block text-gray-700">{report.phone_number}</span>}
-                    </Cell>
                     <Cell label="Date reported">{formatDateTime(report.creation)}</Cell>
+                    <Cell label="Signal location" wide heading>
+                      <span className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-3">
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">Location</span>{report.location_name || '—'}</span>
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">GPS</span>
+                          {report.latitude != null && report.longitude != null && (Number(report.latitude) || Number(report.longitude)) ? (
+                            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <span className="tabular-nums">{Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)}</span>
+                              <a href={`https://www.google.com/maps?q=${report.latitude},${report.longitude}`} target="_blank" rel="noopener noreferrer"
+                                className="font-semibold text-red-700 hover:underline">View on map</a>
+                            </span>
+                          ) : 'No GPS recorded'}
+                        </span>
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">Sub-county</span>{report.sub_county ? (subNames[report.sub_county] || report.sub_county) : '—'}</span>
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">Region</span>{regionMap[report.region] || report.region || '—'}</span>
+                      </span>
+                    </Cell>
+                    <Cell label="Reporter details" wide heading>
+                      <span className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-3">
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">Name</span>{report.reporter_name || report.reported_by || '—'}</span>
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">Role</span>{reporterRole || '—'}</span>
+                        <span className="block"><span className="block text-sm font-bold text-gray-900 mb-1">Health unit</span>{report.community_health_unit ? (unitNames[report.community_health_unit] || report.community_health_unit) : '—'}</span>
+                      </span>
+                    </Cell>
 
                   </dl>
 

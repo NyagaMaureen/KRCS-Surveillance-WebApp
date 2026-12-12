@@ -4,6 +4,7 @@ Everything is limited to the officer's region (User.assigned_region), the same r
 users with View All Regions see every region.
 """
 import frappe
+from surveillance.risk import shape as _risk_shape
 from frappe import _
 from frappe.utils import add_days, cint, get_datetime, get_fullname, getdate, now_datetime, nowdate
 
@@ -54,8 +55,8 @@ def get_officer_dashboard():
 		{"key": "new", "label": "New signals", "value": count(first_reported=[">=", wk]),
 			"change": _pct(count(first_reported=[">=", wk]), count(first_reported=["between", [pwk, wk]])),
 			"hint": "Events reported in the last 7 days, compared with the 7 days before", "link": "/alerts-signals?tab=all"},
-		{"key": "priority", "label": "Priority alerts", "value": count(status=["in", OPEN], severity=["in", ["critical", "high"]]),
-			"hint": "Open events of critical or high severity", "link": "/alerts-signals?tab=all"},
+		{"key": "priority", "label": "Priority alerts", "value": count(status=["in", OPEN], risk_score=[">=", 50]),
+			"hint": "Open events with a risk score of 50 or more", "link": "/alerts-signals?tab=all"},
 		{"key": "verify", "label": "Awaiting verification", "value": count(status="New"),
 			"hint": "New events and events being verified", "link": "/alerts-signals"},
 		{"key": "investigating", "label": "Active investigations", "value": count(status="Investigating"),
@@ -152,7 +153,7 @@ def get_lifecycle(search=None, severity=None, stage=None, days=90):
 	if severity in SEV_ORDER:
 		filters["severity"] = severity
 	rows = frappe.get_all(EVENT, filters=filters, or_filters=or_filters,
-		fields=["name", "title", "disease_name", "status", "outcome", "severity", "area", "sub_county", "people", "first_reported", "last_reported"],
+		fields=["name", "title", "disease_name", "status", "outcome", "severity", "area", "sub_county", "people", "first_reported", "last_reported", "risk_score"],
 		order_by="last_reported desc", limit_page_length=500)
 	rows = [r for r in rows if r.status in OPEN or (r.last_reported and getdate(r.last_reported) >= getdate(since))]
 	monitoring = _followups_open([r.name for r in rows if r.status == "Closed"])
@@ -165,7 +166,7 @@ def get_lifecycle(search=None, severity=None, stage=None, days=90):
 			continue
 		days_open = (getdate(nowdate()) - getdate(r.first_reported)).days + 1 if r.first_reported else None
 		events.append({"id": r.name, "title": r.disease_name or r.title, "status": r.status, "stage": st,
-			"severity": r.severity, "place": ", ".join(x for x in [r.area, r.sub_county] if x),
+			"severity": r.severity, "risk": _risk_shape(r), "place": ", ".join(x for x in [r.area, r.sub_county] if x),
 			"people": cint(r.people), "day": days_open, "discarded": r.outcome == "Discarded"})
 	return {"stages": [{"name": s, "count": counts[s], "help": STAGE_HELP[s]} for s in STAGES], "events": events}
 

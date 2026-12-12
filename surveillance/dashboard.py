@@ -28,6 +28,9 @@ TREND_WEEKS = 12
 TOP_DISEASES = 5
 
 
+from surveillance.risk import shape as risk_shape
+
+
 def _pct(now, before):
 	if not before:
 		return 100.0 if now else 0.0
@@ -170,10 +173,11 @@ def _event_sections(today, n_weeks=12, source="all", sub_county=None, disease=No
 	# most urgent open events
 	rows = frappe.get_all("Surveillance Event", filters=_events(names, status=["in", OPEN]),
 		fields=["name", "title", "disease_name", "severity", "status", "county", "sub_county", "area", "people", "deaths",
-			"reports", "sources", "last_reported"], order_by="last_reported desc", limit_page_length=50)
-	rows.sort(key=lambda r: (SEVERITY_ORDER.get(r.severity, 9), -(getdate(r.last_reported).toordinal() if r.last_reported else 0)))
+			"reports", "sources", "last_reported", "risk_score"], order_by="last_reported desc", limit_page_length=50)
+	rows.sort(key=lambda r: (-(r.risk_score if r.risk_score is not None else -1), -(getdate(r.last_reported).toordinal() if r.last_reported else 0)))   # highest risk score first
 	alerts = [{
 		"id": r.name, "title": r.title or r.disease_name, "status": r.status, "severity": r.severity or "standard",
+		"risk": risk_shape(r),
 		"location": ", ".join([x for x in (r.area, r.sub_county, r.county) if x]) or "Location missing",
 		"date": getdate(r.last_reported).strftime("%-d %b %Y") if r.last_reported else "",
 		"affected": r.people or 0, "deaths": r.deaths or 0, "reports": r.reports or 0,

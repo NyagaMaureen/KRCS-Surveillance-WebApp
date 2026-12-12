@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
+import { useCapabilities } from '../context/CapabilitiesContext'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import AppShell from '../components/layout/AppShell'
 import { getMyTasks } from '../api/frappe'
@@ -13,6 +14,8 @@ const TABS = [
 ]
 
 export default function FollowUps() {
+  const { workspace } = useCapabilities()
+  const isChp = workspace === 'chp'   // CHPs do not see the suspected disease (KRCS 17 Nov 2026)
   const [params, setParams] = useSearchParams()
   const status = params.get('status') === 'done' ? 'done' : 'open'
   const focus = params.get('task')
@@ -111,7 +114,7 @@ export default function FollowUps() {
                       <td className="px-4 py-3 text-gray-500 tabular-nums">{i + 1}</td>
                       <td className="px-4 py-3 min-w-[260px]">
                         <p className="font-medium text-gray-900">{t.title}</p>
-                        {t.disease && <p className="text-xs text-gray-500 mt-0.5">{t.disease}</p>}
+                        {!isChp && t.disease && <p className="text-xs text-gray-500 mt-0.5">{t.disease}</p>}
                         {t.instructions && <p className="text-xs text-gray-700 mt-1 whitespace-pre-wrap">{t.instructions}</p>}
                       </td>
                       <td className="px-4 py-3 text-gray-900">{place || '—'}</td>

@@ -117,6 +117,7 @@ export default function RecordHealthSignal() {
   const [attempted, setAttempted] = useState(false)
   const [touched, setTouched] = useState({})
   const [profileLoaded, setProfileLoaded] = useState(false)
+  const [signalTypeLocked, setSignalTypeLocked] = useState(false)   // CHP: community signal, facility health worker: facility signal
   const [locationLocked, setLocationLocked] = useState(false)   // CHPs and FHWs: always their assigned area
   const [editLocation, setEditLocation] = useState(false)
   const [uploading, setUploading] = useState({})
@@ -461,6 +462,7 @@ export default function RecordHealthSignal() {
 
       })
       setLocationLocked(!!profile.location_locked)
+      if (profile.default_signal_type) { updateForm({ signal_type: profile.default_signal_type }); setSignalTypeLocked(true) }
       if (!profile.assigned_region || !profile.assigned_sub_county) setEditLocation(true)
       setProfileLoaded(true)
     })
@@ -633,10 +635,14 @@ export default function RecordHealthSignal() {
                   </select>
                 </Field>
                 <Field id="signal_type" label="Signal Type" required error={shown('signal_type')}>
+                  {signalTypeLocked ? (
+                    <div className={`${inputCls(false)} text-gray-900`} aria-label="Signal type">{form.signal_type}</div>
+                  ) : (
                   <select value={form.signal_type} onChange={(e) => updateForm({ signal_type: e.target.value })} onBlur={() => touch('signal_type')} className={inputCls(shown('signal_type'))}>
                     <option value="">Select signal type</option>
-                    <option>Suspected Outbreak</option><option>Community Signal</option><option>Facility Signal</option>
+                    <option>Community Signal</option><option>Facility Signal</option>
                   </select>
+                  )}
                 </Field>
               </div>
               <h3 className="text-base font-bold text-black mt-6 mb-4">Location</h3>

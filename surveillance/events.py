@@ -244,6 +244,8 @@ def _close_if_empty(event, note):
 		return False
 	discarded = doc.status in ("New", "Verified")
 	doc.status, doc.outcome = "Closed", "Discarded" if discarded else "Responded"
+	if discarded:   # so the Review Queue shows why, who and when (e.g. "Reclassified as malaria")
+		doc.decision, doc.decision_reason, doc.decided_by, doc.decided_on = "Discarded", note, frappe.session.user, now_datetime()
 	doc.append("actions", {"at": now_datetime(), "user": frappe.session.user, "action": "Discarded" if discarded else "Closed", "note": note})
 	doc.save(ignore_permissions=True)
 	return True
@@ -721,7 +723,7 @@ def _report_media(report):
 FIELDS = ["name", "title", "disease", "disease_name", "priority", "severity", "status", "outcome", "county", "sub_county",
 	"area", "region", "people", "deaths", "reports", "sources", "reason", "first_reported", "last_reported",
 	"linked_alert", "data_warning", "latitude", "longitude", "from_alert", "risk_score", "risk_breakdown", "pathway",
-	"decision", "decided_by", "decided_on", "decision_reason", "nearest_facility"]
+	"decision", "decided_by", "decided_on", "decision_reason", "nearest_facility", "modified"]
 
 
 def _discard(d):
@@ -794,6 +796,8 @@ def _shape(d, detail=False):
 		"people": d.people or 0, "deaths": d.deaths or 0, "reports": d.reports or 0,
 		"sources": [s.strip() for s in (d.sources or "").split(",") if s.strip()],
 		"reason": d.reason, "firstSeen": str(d.first_reported or ""), "lastSeen": str(d.last_reported or ""),
+		# when it was closed or discarded (used by "Closed this week" / "Discarded this week" in the Review Queue)
+		"closedAt": str(d.get("decided_on") or d.get("modified") or "") if d.status == "Closed" else None,
 		"openHours": int((now_datetime() - first).total_seconds() // 3600) if first else 0,
 		"linkedAlert": _linked_alert_shape(d.linked_alert) if d.linked_alert else None,
 		"dataWarning": d.data_warning or None,
