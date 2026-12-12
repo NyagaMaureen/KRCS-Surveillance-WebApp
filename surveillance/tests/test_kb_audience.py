@@ -24,13 +24,13 @@ class TestKBAudience(FrappeTestCase):
 		super().setUpClass()
 		frappe.set_user("Administrator")
 		h.ensure_role("CHP", ["use_knowledge_base"])
-		h.ensure_role("Surveillance Officer", ["use_knowledge_base"])
+		h.ensure_role("KRCS Surveillance Officer", ["use_knowledge_base"])
 		h.ensure_role("KBT Sensitive Officer", ["use_knowledge_base", "view_sensitive_kb"])
 		h.ensure_role("KBT Lead", ["use_knowledge_base", "view_restricted_kb"])
 		h.ensure_role("KBT Editor", ["manage_knowledge_base"])
 		h.ensure_role("KBT Service", ["use_knowledge_base", "kb_service"])
 		h.user(CHP, "CHP")
-		h.user(OFFICER, "Surveillance Officer")
+		h.user(OFFICER, "KRCS Surveillance Officer")
 		h.user(OFFICER_SENS, "KBT Sensitive Officer")
 		h.user(LEAD, "KBT Lead")
 		h.user(EDITOR, "KBT Editor")
@@ -92,7 +92,7 @@ class TestKBAudience(FrappeTestCase):
 		self.assertEqual(self._docs(LEAD), {"public", "public_unsafe", "chw", "professional", "restricted"})
 
 	def test_chw_roles_are_configurable(self):
-		frappe.conf["kb_chw_roles"] = "CHP, Surveillance Officer"
+		frappe.conf["kb_chw_roles"] = "CHP, KRCS Surveillance Officer"
 		try:
 			self.assertNotIn("professional", self._docs(OFFICER))
 		finally:

@@ -21,11 +21,11 @@ class TestKBGovernance(FrappeTestCase):
 		frappe.set_user("Administrator")
 		h.ensure_role("KBT Gov Editor", ["manage_knowledge_base", "approve_knowledge_base"])
 		h.ensure_role("KBT Gov Approver", ["approve_knowledge_base", "manage_knowledge_base"])
-		h.ensure_role("Surveillance Officer", ["use_knowledge_base"])
+		h.ensure_role("KRCS Surveillance Officer", ["use_knowledge_base"])
 		h.ensure_role("CHP", ["use_knowledge_base"])
 		h.user(EDITOR, "KBT Gov Editor")
 		h.user(APPROVER, "KBT Gov Approver")
-		h.user(OFFICER, "Surveillance Officer")
+		h.user(OFFICER, "KRCS Surveillance Officer")
 		h.user(CHP, "CHP")
 		cls.sandbox = h.kb_sandbox()
 		cls.sandbox.__enter__()
@@ -94,7 +94,7 @@ class TestKBGovernance(FrappeTestCase):
 
 	# ---- frozen approved metadata ----
 	def test_widening_access_returns_to_draft_until_reapproved(self):
-		name = self._upload("Widen doc", f"# W\n{WORDS} widen", applied_to="Surveillance Officer")
+		name = self._upload("Widen doc", f"# W\n{WORDS} widen", applied_to="KRCS Surveillance Officer")
 		self._approve(name)
 		self.assertTrue(self._visible_to(OFFICER, name))
 		self.assertFalse(self._visible_to(CHP, name))
@@ -109,10 +109,10 @@ class TestKBGovernance(FrappeTestCase):
 		self.assertTrue(self._visible_to(CHP, name))
 
 	def test_dates_and_same_values_do_not_unapprove(self):
-		name = self._upload("Dates doc", f"# D\n{WORDS} dates", applied_to="CHP, Surveillance Officer")
+		name = self._upload("Dates doc", f"# D\n{WORDS} dates", applied_to="CHP, KRCS Surveillance Officer")
 		self._approve(name)
 		h.as_user(EDITOR)
-		row = kb.update_document(name, applied_to=["Surveillance Officer", "CHP"], review_date=frappe.utils.add_days(
+		row = kb.update_document(name, applied_to=["KRCS Surveillance Officer", "CHP"], review_date=frappe.utils.add_days(
 			frappe.utils.today(), 90))
 		frappe.set_user("Administrator")
 		self.assertEqual(row["approvalStatus"], "approved")

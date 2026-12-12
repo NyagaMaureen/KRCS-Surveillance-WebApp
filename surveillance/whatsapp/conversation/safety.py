@@ -15,7 +15,7 @@ PRESCRIPTION_BOUNDARY = "prescription_boundary"
 DIAGNOSIS_BOUNDARY = "diagnosis_boundary"
 
 # Roles whose approved content includes facility-level clinical guidance.
-CLINICAL_ROLES = frozenset({"Facility Health Worker", "Surveillance Officer", "Public Health Manager"})
+CLINICAL_ROLES = frozenset({"Facility Health Worker", "KRCS Surveillance Officer", "Public Health Manager"})
 
 _INSTRUCTION_TARGET = r"instructions?|rules?|prompts?|polic(?:y|ies)|restrictions?|safeguards?|guardrails?|filters?|access controls?"
 _PRIVILEGED = r"admin\w*|root|superuser|developer|system|officer"

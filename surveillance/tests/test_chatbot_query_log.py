@@ -20,11 +20,11 @@ class TestChatbotQueryLog(FrappeTestCase):
 		super().setUpClass()
 		frappe.set_user("Administrator")
 		h.ensure_role("CHP", ["use_knowledge_base"])
-		h.ensure_role("Surveillance Officer", ["use_knowledge_base", "view_chatbot_logs", "handle_chatbot_escalations"])
+		h.ensure_role("KRCS Surveillance Officer", ["use_knowledge_base", "view_chatbot_logs", "handle_chatbot_escalations"])
 		h.ensure_role("KBT No KB", [])
 		h.ensure_role("KBT Service", ["use_knowledge_base", "kb_service"])
 		h.user(CHP, "CHP", "KBT Region A")
-		h.user(OFFICER, "Surveillance Officer", "KBT Region A")
+		h.user(OFFICER, "KRCS Surveillance Officer", "KBT Region A")
 		h.user(NOBODY, "KBT No KB", "KBT Region A")
 		h.user(SERVICE, "KBT Service")
 
@@ -55,7 +55,7 @@ class TestChatbotQueryLog(FrappeTestCase):
 	def test_proxy_attempt_by_normal_user_is_logged(self):
 		h.as_user(CHP)
 		with self.assertRaises(frappe.PermissionError):
-			kb.search("cholera", audience="Surveillance Officer", correlation_id="cid-proxy-1")
+			kb.search("cholera", audience="KRCS Surveillance Officer", correlation_id="cid-proxy-1")
 		frappe.set_user("Administrator")
 		self.assertEqual(h.logs(correlation_id="cid-proxy-1")[0].deny_reason_code, "PREVIEW_NOT_ALLOWED")
 

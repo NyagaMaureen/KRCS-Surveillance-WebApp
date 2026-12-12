@@ -534,7 +534,7 @@ OFFICER_CAPABILITIES = ["officer_workspace", "view_review_queue", "act_on_events
 	"view_data_quality", "use_knowledge_base"]
 
 
-def setup_officer_role(role="Surveillance Officer"):
+def setup_officer_role(role="KRCS Surveillance Officer"):
 	"""Give the Surveillance Officer role the officer workspace capabilities (keeps any others it already has).
 	bench --site <site> execute surveillance.capabilities.setup_officer_role"""
 	if not frappe.db.exists("Role", role):

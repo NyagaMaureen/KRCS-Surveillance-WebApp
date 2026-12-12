@@ -27,13 +27,13 @@ class TestKBAccess(FrappeTestCase):
 		super().setUpClass()
 		frappe.set_user("Administrator")
 		h.ensure_role("CHP", ["use_knowledge_base"])
-		h.ensure_role("Surveillance Officer", ["use_knowledge_base"])
+		h.ensure_role("KRCS Surveillance Officer", ["use_knowledge_base"])
 		h.ensure_role("KBT Editor", ["manage_knowledge_base"])
 		h.ensure_role("KBT Service", ["use_knowledge_base", "kb_service"])
 		h.ensure_role("KBT Plain", [])
 		h.user(CHP_A, "CHP", "KBT Region A")
 		h.user(CHP_B, "CHP", "KBT Region B")
-		h.user(OFFICER_A, "Surveillance Officer", "KBT Region A")
+		h.user(OFFICER_A, "KRCS Surveillance Officer", "KBT Region A")
 		h.user(SUSPENDED, "CHP", "KBT Region A", status="Suspended")
 		h.user(DISABLED, "CHP", "KBT Region A", enabled=0)
 		h.user(EDITOR, "KBT Editor")
@@ -46,7 +46,7 @@ class TestKBAccess(FrappeTestCase):
 		yesterday, tomorrow = add_days(today(), -1), add_days(today(), 1)
 		cls.docs = {
 			"chp": h.add_document("CHP cholera", f"# CHP\n{WORDS} chp", applied_to="CHP"),
-			"officer": h.add_document("Officer cholera", f"# Officer\n{WORDS} officer", applied_to="Surveillance Officer"),
+			"officer": h.add_document("Officer cholera", f"# Officer\n{WORDS} officer", applied_to="KRCS Surveillance Officer"),
 			"all": h.add_document("All cholera", f"# All\n{WORDS} everyone", applied_to="All roles"),
 			"region_a": h.add_document("Region A cholera", f"# A\n{WORDS} region a", applied_to="CHP",
 				regions=cls.region_a),
@@ -106,7 +106,7 @@ class TestKBAccess(FrappeTestCase):
 		self._denied(NO_CAP, "NO_CAPABILITY")
 
 	def test_normal_user_cannot_proxy(self):
-		self._denied(CHP_A, "PREVIEW_NOT_ALLOWED", audience="Surveillance Officer")
+		self._denied(CHP_A, "PREVIEW_NOT_ALLOWED", audience="KRCS Surveillance Officer")
 		self._denied(CHP_A, "PROXY_NOT_ALLOWED", on_behalf_of=OFFICER_A)
 
 	# ---- chatbot service ----
@@ -116,7 +116,7 @@ class TestKBAccess(FrappeTestCase):
 
 	def test_service_claims_are_ignored(self):
 		# the service says "officer, every region" but names a CHP: the CHP's scope wins (R63)
-		got = self._docs(SERVICE, on_behalf_of=CHP_A, audience="Surveillance Officer", region=self.region_b)
+		got = self._docs(SERVICE, on_behalf_of=CHP_A, audience="KRCS Surveillance Officer", region=self.region_b)
 		self.assertEqual(got, {"chp", "all", "region_a"})
 
 	def test_service_named_user_must_be_active(self):

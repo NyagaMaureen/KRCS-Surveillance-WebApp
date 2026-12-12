@@ -14,7 +14,7 @@ const shortName = (name) => String(name || '').replace(/^[^:]{2,20}:\s*/, '')
 const LEVELS = [
   ['Field', ['CHP', 'CHA', 'Community Health Assistant', 'Facility Health Worker']],
   ['Facility', ['HIS Officer']],
-  ['Sub-county and county', ['Surveillance Officer', 'SCDSC', 'County MOH / PHEOC']],
+  ['Sub-county and county', ['KRCS Surveillance Officer', 'SCDSC', 'County MOH / PHEOC']],
   ['National', ['Public Health HQ', 'MOH DDSR (National)']],
   ['System', ['Data & AI Administrator', 'System Administrator']],
 ]
