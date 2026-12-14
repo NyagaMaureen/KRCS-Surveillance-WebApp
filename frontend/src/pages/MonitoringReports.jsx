@@ -4,7 +4,7 @@ import { Bar, Doughnut, Line } from 'react-chartjs-2'
 import {
   Download, FileSpreadsheet, FileText, Image as ImageIcon, X, RefreshCw, Search, LayoutGrid, Table2,
   ChevronRight, Radio, BellRing, ClipboardCheck, CircleDashed, Sparkles, Gauge, Plug, Server, BarChart3,
-  ArrowLeft,
+  ArrowLeft, Users,
 } from 'lucide-react'
 import { AiScorecard, TargetLine, AiStatCards, Fold } from '../components/ai/AiScorecard'
 import ReportTop from '../components/reports/ReportTop'
@@ -53,7 +53,7 @@ function wrap(label, max = 28) {
 }
 
 // what each report is for, on the list page
-const REPORT_ICONS = { R34: Radio, R35: BellRing, R36: ClipboardCheck, R37: CircleDashed, R38: Sparkles, R39: Gauge, R40: Plug, R40b: Server }
+const REPORT_ICONS = { R34: Radio, R35: BellRing, R36: ClipboardCheck, R37: CircleDashed, R38: Sparkles, R39: Gauge, R40: Plug, R40b: Server, R41: Users }
 
 export default function MonitoringReports() {
   const [params, setParams] = useSearchParams()

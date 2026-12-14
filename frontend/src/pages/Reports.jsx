@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { FileText, Clock, Search as SearchIcon, CheckCircle, Search, Upload, Plus, Eye, Camera } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import { useCapabilities } from '../context/CapabilitiesContext'
-import { getList, getCount, exportSignals, getReferenceLabels, getDiseaseOptions, getDoc, getSubCounties, getUnitOptions, getMyArea } from '../api/frappe'
+import { getList, getCount, exportSignals, getReferenceLabels, getDiseaseOptions, getDoc, getSubCounties, getUnitOptions, getMyArea, getCommunityAccount } from '../api/frappe'
 import { STATUSES, CHANNELS } from '../data/formOptions'
 
 const PAGE_SIZES = [10, 25, 50]
@@ -43,6 +43,8 @@ export default function Reports() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [channelFilter, setChannelFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')   // '' | 'community' | 'worker': who sent it (KRCS 14 Dec 2026)
+  const [communityAcct, setCommunityAcct] = useState('')   // the account WhatsApp community reports are saved under
   const [subCountyFilter, setSubCountyFilter] = useState('')
   const [unitFilter, setUnitFilter] = useState('')
   const [units, setUnits] = useState({ units: [], options: [] })   // Community Health Units: names and the filter list
@@ -119,13 +121,14 @@ export default function Reports() {
     if (regionFilter) filters.region = regionFilter
     if (diseaseFilter) filters.suspected_disease = diseaseFilter
     if (channelFilter) filters.channel = channelFilter
+    if (typeFilter && communityAcct) filters.reported_by = typeFilter === 'community' ? communityAcct : ['!=', communityAcct]
     if (subCountyFilter) filters.sub_county = subCountyFilter
     if (unitFilter) filters.community_health_unit = unitFilter
     if (reporterFilter) filters.reporter_name = ['like', `%${reporterFilter}%`]
     getCount('Case Report', filters).then(setTotalCount)
     const list = await getList(
       'Case Report',
-      ['name', 'reporter_name', 'symptom_tags', 'location_name', 'sub_county', 'region', 'channel', 'status', 'report_date', 'creation', 'age_group', 'animal_exposure', 'deaths_count', 'suspected_disease', 'classified_by', 'classification_reason', 'also_consistent_with', 'community_health_unit'],
+      ['name', 'reporter_name', 'symptom_tags', 'location_name', 'sub_county', 'region', 'channel', 'status', 'report_date', 'creation', 'age_group', 'animal_exposure', 'deaths_count', 'suspected_disease', 'classified_by', 'classification_reason', 'also_consistent_with', 'community_health_unit', 'reported_by'],
       { limit: pageSize, start: p * pageSize, orderBy: 'creation desc', filters }
     )
     setReports(list)
@@ -148,12 +151,13 @@ export default function Reports() {
     if (regionFilter) filters.push(['Case Report', 'region', '=', regionFilter])
     if (diseaseFilter) filters.push(['Case Report', 'suspected_disease', '=', diseaseFilter])
     if (channelFilter) filters.push(['Case Report', 'channel', '=', channelFilter])
+    if (typeFilter && communityAcct) filters.push(['Case Report', 'reported_by', typeFilter === 'community' ? '=' : '!=', communityAcct])
     if (subCountyFilter) filters.push(['Case Report', 'sub_county', '=', subCountyFilter])
     if (unitFilter) filters.push(['Case Report', 'community_health_unit', '=', unitFilter])
     if (reporterFilter) filters.push(['Case Report', 'reporter_name', 'like', `%${reporterFilter}%`])
     const shown = [
       { label: 'Status', value: statusFilter }, { label: 'Region', value: regionFilter ? regions[regionFilter] || regionFilter : '' },
-      { label: 'Disease', value: diseaseFilter ? diseaseName(diseaseFilter) : '' }, { label: 'Channel', value: channelFilter },
+      { label: 'Disease', value: diseaseFilter ? diseaseName(diseaseFilter) : '' }, { label: 'Channel', value: channelFilter }, { label: 'Reporter type', value: typeFilter === 'community' ? 'Community member' : typeFilter === 'worker' ? 'Health worker' : '' },
       { label: 'Sub-county', value: subCountyFilter ? subCountyName(subCountyFilter) : '' },
       { label: 'Health unit', value: unitFilter ? unitName(unitFilter) : '' }, { label: 'Reporter', value: reporterFilter },
     ]
@@ -176,6 +180,7 @@ export default function Reports() {
     getSubCounties('', true).then(setSubCounties).catch(() => {})   // past reports can be from a sub-county now turned off
     getMyArea().then(setArea).catch(() => {})
     getUnitOptions().then(setUnits).catch(() => {})
+    getCommunityAccount().then((x) => setCommunityAcct(x?.account || '')).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -187,7 +192,7 @@ export default function Reports() {
     setPage(0)
     loadReports(0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, regionFilter, diseaseFilter, channelFilter, subCountyFilter, unitFilter, reporterFilter, pageSize])
+  }, [statusFilter, regionFilter, diseaseFilter, channelFilter, typeFilter, communityAcct, subCountyFilter, unitFilter, reporterFilter, pageSize])
 
   return (
     <AppShell>
@@ -243,6 +248,13 @@ export default function Reports() {
           <option value="">All Channels</option>
           {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
+        {!isChp && communityAcct && (
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Reporter type" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 min-w-0 max-w-full">
+            <option value="">All Reporters</option>
+            <option value="community">Community members (WhatsApp)</option>
+            <option value="worker">Health workers</option>
+          </select>
+        )}
         <select value={subCountyFilter} onChange={(e) => setSubCountyFilter(e.target.value)} aria-label="Sub-county" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 min-w-0 max-w-full">
           <option value="">{area.locked ? (mySubs.length > 1 ? 'All my sub-counties' : mySubs[0]?.sub_county_name || 'My sub-county') : 'All Sub-counties'}</option>
           {(area.locked && mySubs.length <= 1 ? [] : mySubs).map((sc) => <option key={sc.name} value={sc.name}>{sc.sub_county_name || sc.name}</option>)}
@@ -276,6 +288,7 @@ export default function Reports() {
               {r.community_health_unit && <div className="mt-0.5 text-xs text-gray-500">Health unit: {unitName(r.community_health_unit)}</div>}
               <div className="mt-1.5 flex items-center gap-2 flex-wrap">
                 <span className={['text-xs font-medium px-2 py-0.5 rounded-full', channelColor(r.channel)].join(' ')}>{(r.channel || '').toUpperCase()}</span>
+                {communityAcct && r.reported_by === communityAcct && <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">Community member</span>}
                 {!isChp && r.reporter_name && <span className="text-xs text-gray-500">{r.reporter_name}</span>}
                 <span className="text-xs text-gray-400">{[dateText(r.creation), timeText(r.creation)].filter(Boolean).join(' · ')}</span>
               </div>
@@ -325,7 +338,7 @@ export default function Reports() {
                   </td>
                   <td className="px-5 py-3 text-gray-700">{r.community_health_unit ? unitName(r.community_health_unit) : <span className="text-gray-400">—</span>}</td>
                   {canSeeDisease && <td className="px-5 py-3 text-gray-700"><DiseaseCell r={r} /></td>}
-                  <td className="px-5 py-3"><span className={['text-xs font-medium px-2 py-1 rounded-full', channelColor(r.channel)].join(' ')}>{(r.channel || '').toUpperCase()}</span></td>
+                  <td className="px-5 py-3"><span className={['text-xs font-medium px-2 py-1 rounded-full', channelColor(r.channel)].join(' ')}>{(r.channel || '').toUpperCase()}</span>{communityAcct && r.reported_by === communityAcct && <span className="ml-1 text-xs font-medium px-2 py-1 rounded-full bg-sky-50 text-sky-700 whitespace-nowrap">Community member</span>}</td>
                   <td className="px-5 py-3"><span className={['text-xs font-medium px-2 py-1 rounded-full', statusColor(r.status)].join(' ')}>{statusLabel(r.status)}</span></td>
                   <td className="px-5 py-3 text-gray-500 whitespace-nowrap">
                     {dateText(r.creation) || '—'}

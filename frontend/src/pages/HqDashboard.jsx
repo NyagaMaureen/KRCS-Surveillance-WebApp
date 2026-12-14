@@ -36,7 +36,7 @@ const TABS = [
   { key: 'glance', label: 'At a Glance', icon: Gauge, filters: true },
   { key: 'surveillance', label: 'Surveillance & Response', icon: ShieldCheck, filters: true, category: true },
   { key: 'epi', label: 'Epidemiological Trends', icon: TrendingUp, requires: 'view_alerts' },
-  { key: 'community', label: 'Community surveillance performance', icon: Users, filters: true },
+  { key: 'community', label: 'Community surveillance performance', icon: Users, filters: true, requires: 'view_community_performance' },
   { key: 'performance', label: 'System Performance', icon: Activity, filters: true, requires: 'view_analytics', hq: true },
   { key: 'maps', label: 'Maps', icon: MapIcon, requires: 'view_surveillance_map' },
 ]
@@ -49,7 +49,7 @@ const CARD_ICONS = {
   signals: Radio, closed: CheckCheck, escalated: ArrowUpRight, pending: Hourglass, channels: Wifi,
   submitted: Radio, investigating: Search, followups: Footprints, referrals: ArrowRightLeft, responses: ListChecks,
   true: CheckCheck, false: RotateCcw, accuracy: Percent, verified24: Clock, confirm: ShieldCheck, investigation: Search,
-  users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent, sync: RefreshCw,
+  users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent, sync: RefreshCw, wa_community: MessageCircle,
 }
 
 const tick = { color: '#111827', font: { family: CHART_FONT.family, size: 11 } }

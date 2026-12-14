@@ -110,7 +110,7 @@ def _signals(f, dis=None, ignore_channel=False, all_diseases=False):
 		cr_filters["region"] = f.region
 	reports = frappe.get_all("Case Report", filters=cr_filters, limit_page_length=0,
 		fields=["name", "creation", "channel", "status", "category", "signal_type", "suspected_disease", "region",
-			"sub_county", "affected_count"] + (["community_health_unit"] if f.get("cha") else []))
+			"sub_county", "affected_count", "reported_by"] + (["community_health_unit"] if f.get("cha") else []))
 	if f.get("cha"):
 		from surveillance.health_units import report_ok
 		reports = [r for r in reports if report_ok(f.cha, r.community_health_unit)]
@@ -124,7 +124,8 @@ def _signals(f, dis=None, ignore_channel=False, all_diseases=False):
 		rows.append({"id": r.name, "at": r.creation, "channel": r.channel or "Web",
 			"status": REPORT_STATUS.get(r.status, r.status), "category": "Animal" if r.category == "Animal Disease" else "Human",
 			"type": r.signal_type or "Community Signal", "disease": r.suspected_disease, "region": r.region,
-			"subCounty": (sc.sub_county_name if sc else "") or "", "event": ev_of.get(r.name), "people": cint(r.affected_count)})
+			"subCounty": (sc.sub_county_name if sc else "") or "", "event": ev_of.get(r.name), "people": cint(r.affected_count),
+			"by": r.reported_by})
 
 	sig_filters = {"source": ["in", ["CBS", "EMR"]], "signal_date": ["between", [f.start, f.end]]}
 	if f.region and not f.sub_county:

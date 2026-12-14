@@ -97,10 +97,19 @@ def _chps(f):
 	return [u.name for u in rows]
 
 
+PERMISSION = "view_community_performance"   # ticked per role in Roles & Permissions (KRCS, 14 Dec 2026)
+
+
 @frappe.whitelist()
 def get_community_performance(region=None, sub_county=None, from_date=None, to_date=None, channel=None, status=None, category=None):
+	from surveillance.capabilities import require_capability
 	hq._require_dashboard()
-	f = hq._f(region, sub_county, from_date, to_date, channel, status, category)
+	require_capability(PERMISSION)
+	return compute(hq._f(region, sub_county, from_date, to_date, channel, status, category))
+
+
+def compute(f):
+	"""All the numbers of the tab, for filters f (hq_dashboard._f). Also used by Monitoring Report R41."""
 	dis = hq._diseases()
 	rows = hq._signals(f, dis, ignore_channel=True)   # the channel chart shows every channel; the filter narrows the rest
 	all_rows = rows
@@ -201,8 +210,17 @@ def get_community_performance(region=None, sub_county=None, from_date=None, to_d
 		"accuracy": _pct(v["true"], v["true"] + v["false"])} for k, v in areas.items()]
 	by_area.sort(key=lambda x: (-x["signals"], x["area"]))
 
+	# ---- reports from community members on WhatsApp (people who are not registered health workers) ----
+	from surveillance.reporter_type import community_account
+	account = community_account()
+	n_wa_community = sum(1 for r in rows if account and r["channel"] == "WhatsApp" and r.get("by") == account)
+	n_wa = sum(1 for r in rows if r["channel"] == "WhatsApp")
+	wa_note = (f"{_pct(n_wa_community, n_wa)}% of {n_wa} WhatsApp reports" if n_wa else "No WhatsApp reports in this period") \
+		if account else "Set the Community Reporter Account in WhatsApp Settings"
+
 	cards = [
 		hq._card("signals", "Community signals", n_total, "Reports, not cases"),
+		hq._card("wa_community", "WhatsApp reports from community members", n_wa_community, wa_note),
 		hq._card("true", "True signals", n_true, "Verified, not discarded"),
 		hq._card("false", "False signals", n_false, "Discarded at verification"),
 		hq._card("accuracy", "Accuracy", f"{accuracy}%" if accuracy is not None else "—", f"{n_true + n_false} reviewed. Target {TARGET_PCT}%"),
@@ -212,6 +230,7 @@ def get_community_performance(region=None, sub_county=None, from_date=None, to_d
 		hq._card("chps", "CHPs who sent signals", f"{len(reporters)} of {len(chps)}", "Zero reports not counted yet"),
 	]
 	return {
+		"waCommunity": {"count": n_wa_community, "whatsapp": n_wa},
 		"cards": cards,
 		"targets": {"percent": TARGET_PCT, "hours": TARGET_HOURS},
 		"accuracyWeekly": {"labels": [_week_label(w) for w in weeks], "true": [wk_true.get(w, 0) for w in weeks],

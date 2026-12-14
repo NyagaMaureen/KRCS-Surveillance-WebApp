@@ -26,6 +26,7 @@ MONITORING_REPORT_CAPS = [
 	("monitoring_r36", "R36", "Investigation and Response"), ("monitoring_r37", "R37", "Data Quality"),
 	("monitoring_r38", "R38", "AI Performance"), ("monitoring_r39", "R39", "Operational KPI"),
 	("monitoring_r40", "R40", "Integration Health"), ("monitoring_r40b", "R40b", "System Health"),
+	("monitoring_r41", "R41", "Community Surveillance Performance"),
 ]
 MONITORING_KEYS = [k for k, _, _ in MONITORING_REPORT_CAPS]
 SYSTEM_MONITORING_KEYS = ["monitoring_r37", "monitoring_r38", "monitoring_r40", "monitoring_r40b"]
@@ -129,6 +130,8 @@ CAPABILITIES = [
 	# Analytics
 	{"key": "view_analytics", "name": "View Analytics", "category": "Analytics",
 	 "description": "View analytics dashboards", "grants": {}},
+	{"key": "view_community_performance", "name": "View Community Surveillance Performance", "category": "Analytics",
+	 "description": "See the Community surveillance performance tab on the dashboard (true and false signals, timeliness, action taken)", "grants": {}},
 	{"key": "view_data_explorer", "name": "View Data Explorer", "category": "Analytics",
 	 "description": "Search, filter and chart surveillance data for the user's own area (KRCS 26 Nov 2026)", "grants": {}},
 	{"key": "view_surveillance_map", "name": "View Surveillance Map", "category": "Analytics",
@@ -244,6 +247,7 @@ CAPABILITIES += [
 STEPS_TAB = "Event Steps & Tasks"   # the event page's steps and Tasks section (KRCS 19 Nov 2026)
 MENU_LABELS = {
 	"view_analytics": ("Dashboard", "View Dashboard"), "view_alerts": ("Dashboard", "View Epidemiological Trends"),
+	"view_community_performance": ("Dashboard", "View Community Surveillance Performance"),
 	"view_data_explorer": ("Data Explorer", "View Data Explorer"),
 	"view_surveillance_map": ("Dashboard", "View Surveillance Map"), "export_data": ("Dashboard", "Export Data"),
 	"view_reports": ("Signals Captured", "View All Signals"), "view_own_reports": ("Signals Captured", "View Own Signals"),
@@ -543,7 +547,7 @@ def setup_chp_role(role="CHP"):
 
 OFFICER_CAPABILITIES = ["officer_workspace", "view_review_queue", "act_on_events", "step_signal", "step_verification",
 	"ai_triage", "step_investigation", "step_decision", "step_response", "view_event_tasks", "assign_event_tasks", "view_alerts", "investigate_alerts",
-	"view_surveillance_map", "view_response_protocols", "view_analytics", "view_reports", "verify_suspected_disease",
+	"view_surveillance_map", "view_response_protocols", "view_analytics", "view_community_performance", "view_reports", "verify_suspected_disease",
 	"view_data_quality", "use_knowledge_base"]
 
 

@@ -66,6 +66,8 @@ REPORTS = [
 	 "description": "Whether data from CBS, MOH 505, WhatsApp, phones and the AI server is coming in."},
 	{"key": "R40b", "title": "System Health", "filters": ["period"], "hq": True,
 	 "description": "Errors, failed background jobs, sign-ins and phones with reports waiting to send."},
+	{"key": "R41", "title": "Community Surveillance Performance", "filters": ["region", "sub_county", "period", "channel"],
+	 "description": "How well community reporting performs: true and false signals, accuracy, how fast verification started, and what was done."},
 ]
 REPORT_MAP = {r["key"]: r for r in REPORTS}
 
@@ -1034,6 +1036,29 @@ def _r39(f):
 	}
 
 
+# ---------- R41 Community Surveillance Performance (KRCS, 14 Dec 2026) ----------
+
+def _r41(f):
+	"""The dashboard tab's numbers (community_performance.compute) as a report: the same definitions, per sub-county."""
+	from surveillance import community_performance as cp
+	d = cp.compute(f)
+	aw, tw, ch = d["accuracyWeekly"], d["timelinessWeekly"], d["channels"]
+	return {
+		"cards": [_card(c["key"], c["label"], c["value"], c["note"]) for c in d["cards"]],
+		"charts": [
+			_chart("signals_week", "Community signals each week: true, false and pending", "bar", aw["labels"],
+				[{"label": "True", "data": aw["true"]}, {"label": "False", "data": aw["false"]}, {"label": "Pending", "data": aw["pending"]}]),
+			_chart("timely_week", "Events with verification started within 24 hours (%)", "line", tw["labels"],
+				[{"label": "Started within 24 hours", "data": [v or 0 for v in tw["percent"]]}], f"Target {tw['target']}%"),
+			_chart("channels", "Community signals by channel", "hbar", ch["labels"], [{"label": "Signals", "data": ch["data"]}]),
+		],
+		"columns": [("area", "Sub-county"), ("signals", "Community signals"), ("true", "True"), ("false", "False"),
+			("pending", "Pending"), ("accuracy", "Accuracy %")],
+		"rows": [{**a, "accuracy": "" if a["accuracy"] is None else a["accuracy"]} for a in d["byArea"]],
+		"notes": [],
+	}
+
+
 # ---------- R40 Integration Health ----------
 
 INTEGRATIONS = [
@@ -1324,6 +1349,8 @@ SIMPLE = {
 	"R40": {"cards": ["ok", "warning", "down", "errors"], "charts": ["by_integration", "per_day"],
 		"cols": ["integration", "statusText", "lastData", "errors", "note"]},
 	"R40b": {"cards": ["errors", "jobs", "failed_logins", "phones"], "charts": ["errors_day", "logins_day"], "cols": None},
+	"R41": {"cards": ["signals", "wa_community", "true", "false", "accuracy", "verified24", "confirm", "investigation"],
+		"charts": ["signals_week", "timely_week", "channels"], "cols": None},
 }
 
 
@@ -1410,6 +1437,11 @@ def _in_short(report, out, rows):
 		later = [m["part"] for m in ms if m.get("status") == "Not in use yet"]
 		if later:
 			s.append("Not in use yet: " + ", ".join(later) + ".")
+	elif report == "R41":
+		s.append(f"{v('signals')} community signals came in; {v('true')} were true and {v('false')} false (accuracy {v('accuracy')}).")
+		if v("wa_community"):
+			s.append(f"{v('wa_community')} were WhatsApp reports from community members.")
+		s.append(f"Verification started within 24 hours for {v('verified24')} of events (target 80%).")
 	elif report == "R39":
 		s.append(f"{v('reports')} field reports were sent ({c['reports']['note']}).")
 		top = _top(ch.get("by_sub"))
@@ -1490,7 +1522,8 @@ def _simplify(report, out, rows):
 	return keep.get("cols")
 
 
-BUILDERS = {"R34": _r34, "R35": _r35, "R36": _r36, "R37": _r37, "R38": _r38, "R39": _r39, "R40": _r40, "R40b": _r40b}
+BUILDERS = {"R34": _r34, "R35": _r35, "R36": _r36, "R37": _r37, "R38": _r38, "R39": _r39, "R40": _r40, "R40b": _r40b,
+	"R41": lambda f: _r41(f)}
 
 
 # ---------- API ----------

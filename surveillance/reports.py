@@ -181,6 +181,14 @@ def get_sync_success(from_date=None, to_date=None, days=30):
 
 
 @frappe.whitelist()
+def get_community_account():
+	"""{"account"}: the Community Reporter Account (WhatsApp Settings). Reports sent by it are from community members, not
+	health workers; the Signals Captured filter "Reporter type" uses it."""
+	from surveillance.reporter_type import community_account
+	return {"account": community_account()}
+
+
+@frappe.whitelist()
 def get_reporter_role(report):
 	"""System role of whoever submitted a report (e.g. 'CHP', 'Surveillance Officer'), shown next to their name."""
 	if not frappe.has_permission("Case Report", "read", doc=report):

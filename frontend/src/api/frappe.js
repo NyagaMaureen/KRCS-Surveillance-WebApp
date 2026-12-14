@@ -473,6 +473,9 @@ export async function getUsersOtherSubCounties() {   // {user: [Sub County id]}:
   return (await callMethod('/api/method/surveillance.user_scope.get_users_other_sub_counties')) || {}
 }
 
+export async function getCommunityAccount() {   // {account}: reports sent by it are from community members (WhatsApp)
+  return callMethod('/api/method/surveillance.reports.get_community_account')
+}
 export async function getMyArea() {   // {locked, subCounties: [{id, name}], regions}: where an officer, FHW or CHA works
   return (await callMethod('/api/method/surveillance.user_scope.get_my_area')) || { locked: false, subCounties: [], regions: [] }
 }
