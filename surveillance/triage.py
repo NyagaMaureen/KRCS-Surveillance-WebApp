@@ -296,6 +296,7 @@ def _event_diseases(reports, queue):
 	for r in reports:
 		cands = r.get("candidates") or {}
 		who = _first((r.get("reporter") or {}).get("name"))
+		sign_id = {q.get("name"): q.get("symptom") for q in r.get("questions") or []}   # to answer "not asked yet" signs from the table
 		unknown = {q["name"] for q in r.get("questions") or [] if q.get("answer") == "Didn't know" and q.get("source") == "phone"}
 		items = list(cands.get("candidates") or []) + [
 			{"key": o.get("key"), "name": o.get("disease"), "source": "Model", "probability": o.get("probability"), "why": o.get("why")}
@@ -307,8 +308,8 @@ def _event_diseases(reports, queue):
 			rank = 3 if c.get("unlikely") else RANK.get(c.get("source"), 2)
 			why = c.get("why") or {}
 			d = out.setdefault(key, {"key": key, "name": c.get("name"), "priority": key in queue, "rank": rank,
-				"probability": None, "support": [], "against": [], "ask": [], "unknown": [], "rulesOut": [], "record": None,
-				"ageFor": None, "ageAgainst": None})
+				"probability": None, "support": [], "against": [], "ask": [], "askItems": [], "unknown": [], "rulesOut": [],
+				"record": None, "ageFor": None, "ageAgainst": None})
 			d["rank"] = min(d["rank"], rank)
 			if c.get("probability") is not None:
 				d["probability"] = max(d["probability"] or 0, c["probability"])
@@ -333,6 +334,8 @@ def _event_diseases(reports, queue):
 				label = f"{x} ({who})" if len(reports) > 1 else x
 				if label not in d["ask"]:
 					d["ask"].append(label)
+				if sign_id.get(x) and not any(i["symptom"] == sign_id[x] and i["ref"] == r["ref"] for i in d["askItems"]):
+					d["askItems"].append({"symptom": sign_id[x], "name": label, "ref": r["ref"]})
 			for x in why.get("rulesOut") or []:
 				if x not in d["rulesOut"]:
 					d["rulesOut"].append(x)
@@ -623,7 +626,7 @@ def referral_people(event):
 		roles = set(frappe.get_roles(user))
 		units = units_of(user)
 		out.append({"user": user, "name": get_fullname(user), "group": group,
-			"role": "CHA" if roles & CHA_ROLES else "CHP" if roles & CHP_ROLES else frappe.db.get_value("User", user, "primary_role"),
+			"role": "CHA" if roles & CHA_ROLES else ("CHV" if roles & {"CHV", "Community Health Volunteer"} else "CHP") if roles & CHP_ROLES else frappe.db.get_value("User", user, "primary_role"),
 			"unit": ", ".join(unit_name(u) for u in units) or None, "phone": frappe.db.get_value("User", user, "mobile_no") or None})
 
 	units = []

@@ -611,8 +611,10 @@ function symptomsSummary(reports) {
   return { reported, added, no }
 }
 
-function TriageDisease({ d, chosen, picked, canChoose, onPick, top }) {
+function TriageDisease({ d, chosen, picked, canChoose, onPick, top, canAsk, askBusy, onAsk }) {
   const w = diseaseWhy(d)
+  const items = canAsk ? d.askItems || [] : []   // "not asked yet" signs the officer can answer here
+  const notLines = items.length ? w.not.filter((x) => !x.startsWith('Not asked yet:')) : w.not
   const id = `dz-${d.key}`
   return (
     <tr className={`align-top ${picked ? 'bg-red-50/40' : ''} ${canChoose ? 'cursor-pointer' : ''}`} onClick={canChoose ? onPick : undefined}>
@@ -632,8 +634,26 @@ function TriageDisease({ d, chosen, picked, canChoose, onPick, top }) {
       <td className="border border-gray-200 p-3 text-sm text-gray-900">
         <ul className="list-disc space-y-0.5 pl-4">{w.why.map((x) => <li key={x}>{x}</li>)}</ul>
       </td>
-      <td className="border border-gray-200 p-3 text-sm text-gray-900">
-        <ShortList items={w.not} />
+      <td className="border border-gray-200 p-3 text-sm text-gray-900" onClick={(e) => { if (items.length) e.stopPropagation() }}>
+        <ShortList items={notLines} />
+        {items.length > 0 && (
+          <div className="mt-2">
+            <p className="text-xs font-bold text-gray-900">Not asked yet:</p>
+            <ul className="mt-1 space-y-1">
+              {items.map((it) => (
+                <li key={`${it.ref}:${it.symptom}`} className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0">{_cap(_clean(it.name).toLowerCase())}</span>
+                  {['Yes', 'No'].map((v) => (
+                    <button key={v} type="button" disabled={!!askBusy} onClick={() => onAsk(it, v)} aria-label={`${v}: ${it.name}`}
+                      className={`rounded-md border border-gray-300 px-2 py-0.5 text-xs font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-50 ${FOCUS}`}>
+                      {askBusy === `${it.ref}:${it.symptom}` ? '…' : v}
+                    </button>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </td>
     </tr>
   )
@@ -1125,6 +1145,7 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
   const [other, setOther] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const [ttab, setTtab] = useState(null)   // null: the tab the event is at
+  const [askBusy, setAskBusy] = useState('')   // "report:symptom" being saved from the disease table
 
   const load = useCallback(() => getTriage(event.id).then((d) => { triageCache.set(event.id, { at: Date.now(), p: Promise.resolve(d) }); setData(d) })
     .catch((e) => setFailed(e.message || 'AI triage could not be loaded.')), [event.id])
@@ -1134,6 +1155,11 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
   const reports = data?.reports || []
   const open = ['New', 'Verified'].includes(event.status)
   const queue = new Set(data?.queueDiseases || [])
+
+  async function askAbout(item, value) {   // Yes or No for a sign that was not asked yet (KRCS 14 Dec 2026)
+    setAskBusy(`${item.ref}:${item.symptom}`)
+    try { setData(await answerByPhone(event.id, item.ref, item.symptom, value)) } catch (e) { onError(e.message || 'Could not save the answer') } finally { setAskBusy('') }
+  }
 
   async function confirm() {
     setBusy(true)
@@ -1155,8 +1181,12 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
   const aiTop = (data.diseases || []).find((d) => d.key === data.aiTop)
   // the AI's top suggestion is picked to start with; the officer can pick another row (KRCS 23 Nov 2026)
   const topRow = aiTop || (data.diseases || [])[0]
-  const picked = pending || (canChoose && !data.confirmed && topRow ? { key: topRow.key, name: topRow.name } : null)
-  const overriding = !!(picked && data.aiTop && picked.key !== data.aiTop)
+  // once confirmed, the confirmed disease stays selected when the officer comes back (KRCS 14 Dec 2026)
+  const confirmedRow = data.confirmed && data.current
+    ? (data.diseases || []).find((d) => d.key === data.current) || options.find((o) => o.key === data.current) : null
+  const picked = pending || (data.confirmed && data.current ? { key: data.current, name: confirmedRow?.name || data.current }
+    : canChoose && topRow ? { key: topRow.key, name: topRow.name } : null)
+  const overriding = !!(picked && data.aiTop && picked.key !== data.aiTop && !(data.confirmed && picked.key === data.current && !pending))
   const conflict = data.conflict
   const priorityChosen = !!data.confirmed && data.pathway !== 'Referral' && !!renderPart
   const referral = !!data.confirmed && data.pathway === 'Referral'   // non-priority disease: refer the person here (KRCS 20 Nov 2026)
@@ -1191,16 +1221,6 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
       {cur === 'disease' && (
       <>
       <section aria-label="Choose the disease">
-        {(() => {
-          const sx = symptomsSummary(reports)
-          if (!sx.reported.length && !sx.added.length && !sx.no.length) return null
-          return (
-            <p className="text-sm text-gray-900">
-              <b>Has:</b> {_cap([...sx.reported, ...sx.added].join(', ')) || 'None reported'}
-              {sx.no.length > 0 && <> · <b>Does not have:</b> <HoverList items={sx.no} /></>}
-            </p>
-          )
-        })()}
         {!data.verificationDone && open && (
           <p className="mt-2 text-sm font-semibold text-gray-900">Waiting for verification (step 2). You can choose the disease once the CHA confirms.</p>
         )}
@@ -1232,7 +1252,8 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
               <tbody>
                 {data.diseases.map((d) => (
                   <TriageDisease key={d.key} d={d} top={d.key === data.aiTop} chosen={data.current === d.key && data.confirmed}
-                    picked={picked?.key === d.key} canChoose={canChoose} onPick={() => setPending({ key: d.key, name: d.name })} />
+                    picked={picked?.key === d.key} canChoose={canChoose} onPick={() => setPending({ key: d.key, name: d.name })}
+                    canAsk={!!canAct && open} askBusy={askBusy} onAsk={askAbout} />
                 ))}
               </tbody>
             </table>
