@@ -66,7 +66,7 @@ def validate_case_report_location(doc):
 # CHPs and Facility Health Workers report only for their assigned region and sub-county (User.assigned_region,
 # User.assigned_sub_county). The server sets both from the reporter's account, whatever the client sends
 # (mobile, WhatsApp, web). Officers, HQ and the shared community account are not affected.
-FIELD_STAFF_ROLES = {"CHP", "Facility Health Worker"}
+FIELD_STAFF_ROLES = {"CHP", "CHV", "Facility Health Worker"}
 
 
 def is_field_staff(user=None):

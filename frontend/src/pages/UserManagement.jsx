@@ -34,7 +34,7 @@ const inputCls = 'w-full bg-white border border-gray-200 rounded-lg px-3.5 py-2.
 const req = <span className="text-red-700 ml-0.5">*</span>
 
 // Community Health Units (KRCS 17 Nov 2026): a CHP belongs to one CHU, a CHA heads one or more
-const CHP_ROLES = ['CHP', 'Community Health Promoter']
+const CHP_ROLES = ['CHP', 'Community Health Promoter', 'CHV', 'Community Health Volunteer']
 const CHA_ROLES = ['CHA', 'Community Health Assistant']
 const unitKind = (role) => (CHA_ROLES.includes(role) ? 'cha' : CHP_ROLES.includes(role) ? 'chp' : null)
 
@@ -249,7 +249,7 @@ export default function UserManagement() {
     }
     const national = form.assigned_region === NATIONAL
     if (national && kind) {
-      setFormError(`A ${kind === 'chp' ? 'CHP' : 'CHA'} works in one sub-county. Choose their region and sub-county.`)
+      setFormError(`A ${kind === 'chp' ? (form.primary_role === 'CHV' ? 'CHV' : 'CHP') : 'CHA'} works in one sub-county. Choose their region and sub-county.`)
       return
     }
     // every user has a region and sub-county (KRCS, 16 Nov 2026), except National, which has no sub-county (19 Nov 2026)
@@ -258,10 +258,14 @@ export default function UserManagement() {
       return
     }
     if (kind && !form.health_units.length) {
-      setFormError(`Choose the Community Health Unit for this ${kind === 'chp' ? 'CHP' : 'CHA'}.`)
+      setFormError(`Choose the Community Health Unit for this ${kind === 'chp' ? (form.primary_role === 'CHV' ? 'CHV' : 'CHP') : 'CHA'}.`)
       return
     }
     const phone = (form.mobile_no || '').replace(/\s+/g, '')
+    if (!editingUser && !phone) {   // a new user needs a phone number: it is how they sign in and how WhatsApp knows them (KRCS, 14 Dec 2026)
+      setFormError('Enter the phone number for this user, e.g. +254712345678')
+      return
+    }
     if (phone && !/^\+?\d{9,15}$/.test(phone)) {
       setFormError('Enter a valid phone number, e.g. +254712345678')
       return
@@ -564,9 +568,9 @@ export default function UserManagement() {
                         )}
                       </div>
                       <div className="md:col-span-2">
-                        <label className={labelCls}>Phone number</label>
+                        <label className={labelCls}>Phone number{!editingUser && req}</label>
                         <input value={form.mobile_no} onChange={(e) => updateForm({ mobile_no: e.target.value })} type="tel" className={inputCls} placeholder="+2547XXXXXXXX" />
-                        <p className="text-xs text-gray-500 mt-1.5">Used for SMS alerts. Include the country code.</p>
+                        <p className="text-xs text-gray-500 mt-1.5">Used to sign in and for WhatsApp and SMS alerts. Include the country code. Each user needs their own number.</p>
                       </div>
                       {!editingUser && (
                         <div className="md:col-span-2">

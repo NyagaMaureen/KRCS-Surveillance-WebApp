@@ -454,7 +454,8 @@ def answer(event, report, symptom, value=None):
 	doc = _load_verify(event)
 	if doc.status not in OPEN:
 		frappe.throw(_("This event is closed."))
-	_check_unlocked(doc)
+	if _is_cha():   # the CHA's verification stays as saved; the officer may still add what the reporter says (KRCS 14 Dec 2026)
+		_check_unlocked(doc)
 	sig = f"Field-{report}"
 	if frappe.db.get_value("Surveillance Signal", sig, "event") != doc.name:
 		frappe.throw(_("This report is not part of this event."))

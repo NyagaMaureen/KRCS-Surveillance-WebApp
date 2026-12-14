@@ -12,7 +12,7 @@ const shortName = (name) => String(name || '').replace(/^[^:]{2,20}:\s*/, '')
 
 // roles grouped by level, field to national, so similar roles sit together; anything else goes under Other
 const LEVELS = [
-  ['Field', ['CHP', 'CHA', 'Community Health Assistant', 'Facility Health Worker']],
+  ['Field', ['CHP', 'CHV', 'CHA', 'Community Health Assistant', 'Facility Health Worker']],
   ['Facility', ['HIS Officer']],
   ['Sub-county and county', ['KRCS Surveillance Officer', 'SCDSC', 'County MOH / PHEOC']],
   ['National', ['Public Health HQ', 'MOH DDSR (National)']],

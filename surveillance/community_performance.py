@@ -75,9 +75,10 @@ def _week_label(d):
 
 
 def _chps(f):
-	"""Active CHP accounts in scope: the denominator for reporting coverage. Inactive and suspended accounts are left out
+	"""Active CHP and CHV accounts in scope: the denominator for reporting coverage. Inactive and suspended accounts are left out
 	(CBS deck: resigned volunteers must not be in the denominator). With a region or sub-county filter, only CHPs working there."""
-	users = frappe.get_all("Has Role", filters={"role": "CHP", "parenttype": "User"}, pluck="parent")
+	from surveillance.health_units import CHP_ROLES   # CHPs and CHVs
+	users = frappe.get_all("Has Role", filters={"role": ["in", list(CHP_ROLES)], "parenttype": "User"}, pluck="parent")
 	if not users:
 		return []
 	meta = frappe.get_meta("User")
@@ -227,7 +228,7 @@ def compute(f):
 		hq._card("verified24", "Verified in 24 hours", f"{verified_24}%" if verified_24 is not None else "—", f"Target {TARGET_PCT}%"),
 		hq._card("confirm", "Confirmation rate", f"{confirm_rate}%" if confirm_rate is not None else "—", f"{n_confirmed} of {n_true} true signals"),
 		hq._card("investigation", "Investigation completion", f"{investigation}%" if investigation is not None else "—", f"{len(decided)} of {len(past)} events decided"),
-		hq._card("chps", "CHPs who sent signals", f"{len(reporters)} of {len(chps)}", "Zero reports not counted yet"),
+		hq._card("chps", "CHPs and CHVs who sent signals", f"{len(reporters)} of {len(chps)}", "Zero reports not counted yet"),
 	]
 	return {
 		"waCommunity": {"count": n_wa_community, "whatsapp": n_wa},

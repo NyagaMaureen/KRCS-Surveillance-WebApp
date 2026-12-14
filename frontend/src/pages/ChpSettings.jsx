@@ -142,7 +142,7 @@ export default function ChpSettings() {
                 {acc.fullName}
                 <span className="rounded-full bg-green-500 px-2 py-0.5 text-[11px] font-medium">{acc.status}</span>
               </p>
-              <p className="text-sm text-white/85 flex items-center gap-1.5"><Shield className="w-3.5 h-3.5" aria-hidden="true" />{acc.role === 'CHP' ? 'Community Health Promoter' : acc.role}</p>
+              <p className="text-sm text-white/85 flex items-center gap-1.5"><Shield className="w-3.5 h-3.5" aria-hidden="true" />{(acc.role === 'CHP' ? 'Community Health Promoter' : acc.role === 'CHV' ? 'Community Health Volunteer' : acc.role)}</p>
             </div>
           </div>
           {!editing && (
@@ -173,7 +173,7 @@ export default function ChpSettings() {
             {acc.healthUnits?.length > 0 && (
               <ReadField label={acc.healthUnits.length > 1 ? 'Community Health Units' : 'Community Health Unit'} icon={Building2} value={acc.healthUnits.join(', ')} />
             )}
-            <ReadField label="Role" icon={Shield} value={acc.role === 'CHP' ? 'Community Health Promoter' : acc.role} />
+            <ReadField label="Role" icon={Shield} value={(acc.role === 'CHP' ? 'Community Health Promoter' : acc.role === 'CHV' ? 'Community Health Volunteer' : acc.role)} />
           </div>
           {editing ? (
             <div className="flex items-center gap-2 mt-4">
@@ -218,7 +218,7 @@ export default function ChpSettings() {
           <h2 className="text-sm font-semibold text-gray-900 mb-4">Account details</h2>
           <ul className="rounded-lg bg-gray-50 p-4 flex flex-col gap-3 text-sm text-gray-700">
             <li className="flex items-center gap-3"><CalendarDays className="w-4 h-4 text-gray-400" aria-hidden="true" />Joined {new Date(acc.joined).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</li>
-            <li className="flex items-center gap-3"><Shield className="w-4 h-4 text-gray-400" aria-hidden="true" />{acc.role === 'CHP' ? 'Community Health Promoter' : acc.role}</li>
+            <li className="flex items-center gap-3"><Shield className="w-4 h-4 text-gray-400" aria-hidden="true" />{(acc.role === 'CHP' ? 'Community Health Promoter' : acc.role === 'CHV' ? 'Community Health Volunteer' : acc.role)}</li>
             <li className="flex items-center gap-3"><Activity className="w-4 h-4 text-gray-400" aria-hidden="true" />Last login: {acc.lastLogin ? shortWhen(acc.lastLogin) : '—'}</li>
           </ul>
         </section>

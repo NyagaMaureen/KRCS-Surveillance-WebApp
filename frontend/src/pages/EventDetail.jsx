@@ -611,10 +611,11 @@ function symptomsSummary(reports) {
   return { reported, added, no }
 }
 
-function TriageDisease({ d, chosen, picked, canChoose, onPick, top, canAsk, askBusy, onAsk }) {
+function TriageDisease({ d, chosen, picked, canChoose, onPick, top, canAsk, askBusy, onAsk, askLocked, onUnlock }) {
   const w = diseaseWhy(d)
-  const items = canAsk ? d.askItems || [] : []   // "not asked yet" signs the officer can answer here
-  const notLines = items.length ? w.not.filter((x) => !x.startsWith('Not asked yet:')) : w.not
+  const all = canAsk ? d.askItems || [] : []   // "not asked yet" signs the officer can answer here
+  const items = askLocked ? [] : all   // after Confirm and save the buttons stay hidden until the officer chooses to edit
+  const notLines = all.length ? w.not.filter((x) => !x.startsWith('Not asked yet:')) : w.not
   const id = `dz-${d.key}`
   return (
     <tr className={`align-top ${picked ? 'bg-red-50/40' : ''} ${canChoose ? 'cursor-pointer' : ''}`} onClick={canChoose ? onPick : undefined}>
@@ -634,8 +635,14 @@ function TriageDisease({ d, chosen, picked, canChoose, onPick, top, canAsk, askB
       <td className="border border-gray-200 p-3 text-sm text-gray-900">
         <ul className="list-disc space-y-0.5 pl-4">{w.why.map((x) => <li key={x}>{x}</li>)}</ul>
       </td>
-      <td className="border border-gray-200 p-3 text-sm text-gray-900" onClick={(e) => { if (items.length) e.stopPropagation() }}>
+      <td className="border border-gray-200 p-3 text-sm text-gray-900" onClick={(e) => { if (all.length) e.stopPropagation() }}>
         <ShortList items={notLines} />
+        {askLocked && all.length > 0 && (
+          <div className="mt-2">
+            <p className="text-xs font-bold text-gray-900">Not asked yet: {all.map((it) => _cap(_clean(it.name).toLowerCase())).join(', ')}</p>
+            <button type="button" onClick={onUnlock} className={`mt-1 text-xs font-semibold text-red-700 underline ${FOCUS}`}>Reached the reporter? Edit</button>
+          </div>
+        )}
         {items.length > 0 && (
           <div className="mt-2">
             <p className="text-xs font-bold text-gray-900">Not asked yet:</p>
@@ -1145,6 +1152,7 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
   const [other, setOther] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const [ttab, setTtab] = useState(null)   // null: the tab the event is at
+  const [askOpen, setAskOpen] = useState(false)   // the officer chose to edit after Confirm and save
   const [askBusy, setAskBusy] = useState('')   // "report:symptom" being saved from the disease table
 
   const load = useCallback(() => getTriage(event.id).then((d) => { triageCache.set(event.id, { at: Date.now(), p: Promise.resolve(d) }); setData(d) })
@@ -1253,7 +1261,8 @@ function TriagePanel({ event, canAct, onConfirmed, onNext, onError, onDiscard, o
                 {data.diseases.map((d) => (
                   <TriageDisease key={d.key} d={d} top={d.key === data.aiTop} chosen={data.current === d.key && data.confirmed}
                     picked={picked?.key === d.key} canChoose={canChoose} onPick={() => setPending({ key: d.key, name: d.name })}
-                    canAsk={!!canAct && open} askBusy={askBusy} onAsk={askAbout} />
+                    canAsk={!!canAct && open} askBusy={askBusy} onAsk={askAbout}
+                    askLocked={!!data.verified && !askOpen} onUnlock={() => setAskOpen(true)} />
                 ))}
               </tbody>
             </table>

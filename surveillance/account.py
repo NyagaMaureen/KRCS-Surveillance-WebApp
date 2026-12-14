@@ -309,6 +309,9 @@ def validate_phone_rules(doc, method=None):
 	bot knows them). Checked when the number is new or changed, or the account is new or switched on, so an old
 	duplicate does not stop an unrelated save. A change to the number is kept in the account's timeline."""
 	mobile = (doc.get("mobile_no") or "").strip()
+	if doc.is_new() and not mobile and doc.get("primary_role") and not (
+			frappe.flags.in_install or frappe.flags.in_patch or frappe.flags.in_import or frappe.flags.in_migrate):
+		frappe.throw(_("Enter a phone number for this user. It is how they sign in and how WhatsApp knows them."))
 	before = doc.get_doc_before_save() if not doc.is_new() else None
 	old = ((before.get("mobile_no") if before else "") or "").strip()
 	if mobile and doc.enabled and (doc.is_new() or mobile != old or (before and not before.enabled)):

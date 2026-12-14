@@ -27,7 +27,7 @@ export default function MyChps() {
   return (
     <AppShell>
       <PageTitle title="CHPs in my CHU"
-        subtitle={data?.units?.length ? `Community Health Promoters in ${data.units.join(', ')}. Ask your administrator to add or change a CHP.` : 'Community Health Promoters in the unit(s) you head.'} />
+        subtitle={data?.units?.length ? `Community Health Promoters and Volunteers in ${data.units.join(', ')}. Ask your administrator to add or change one.` : 'Community Health Promoters and Volunteers in the unit(s) you head.'} />
 
       <div className={`${CARD} p-3 mb-4 flex flex-wrap items-center gap-3`}>
         <div className="relative flex-1 min-w-[220px]">

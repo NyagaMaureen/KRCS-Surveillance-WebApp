@@ -47,7 +47,7 @@ def _default_signal_type():
     from surveillance.locations import is_field_staff
     if not is_field_staff():
         return ""
-    return "Community Signal" if "CHP" in frappe.get_roles() else "Facility Signal"
+    return "Community Signal" if {"CHP", "CHV"} & set(frappe.get_roles()) else "Facility Signal"
 
 @frappe.whitelist()
 def get_channel_stats(days=30):

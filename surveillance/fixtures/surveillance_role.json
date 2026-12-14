@@ -30,6 +30,13 @@
  {
   "docstatus": 0,
   "doctype": "Surveillance Role",
+  "modified": "2026-12-14 15:00:00.000000",
+  "name": "CHV",
+  "role": "CHV"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Surveillance Role",
   "modified": "2026-11-09 15:00:00.000000",
   "name": "System Administrator",
   "role": "System Administrator"

@@ -336,6 +336,7 @@ CHP_CAPABILITIES = ["chp_workspace", "create_reports", "view_own_reports", "rece
 # (staging, production, KRCS handover) come preconfigured. Add your other roles here.
 DEFAULT_ROLE_CAPABILITIES = {
 	"System Administrator": [c["key"] for c in CAPABILITIES if c["key"] not in NOT_AUTO_FOR_ADMIN],   # no workspace: the full app
+	"CHV": CHP_CAPABILITIES,   # a CHV works like a CHP (KRCS, 14 Dec 2026)
 }
 
 

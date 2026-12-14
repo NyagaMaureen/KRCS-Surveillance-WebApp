@@ -124,11 +124,10 @@ def _summary(doc, risk, same_level, supports, earlier_recent):
 		reasons.append("other events of the same disease nearby")
 	if supports:
 		reasons.append("local conditions that favour this disease")
-	if doc.get("linked_alert"):
-		reasons.append("unusual in the area (an Epi Trends alert)")
+	# an Epi Trends alert is shown in the banner above, so it is not repeated here
 	if reasons:
 		bits.append("What makes it more likely to be real: " + ", ".join(reasons) + ".")
-	else:
+	elif not doc.get("linked_alert"):
 		bits.append("Nothing in the data yet strongly supports or rules out this event, so verification matters.")
 	action = (risk or {}).get("action")
 	if action:

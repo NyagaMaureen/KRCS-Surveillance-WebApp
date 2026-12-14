@@ -39,7 +39,7 @@ OPEN = ["New", "Verified", "Investigating", "Confirmed", "Escalated"]
 SIGNAL_TYPES = ["Suspected Outbreak", "Community Signal", "Facility Signal"]
 SEV_ORDER = {"critical": 0, "high": 1, "standard": 2}
 CHA_ROLES = ["CHA", "Community Health Assistant"]
-USER_ROLES = ["CHP", "Facility Health Worker", "HIS Officer", "KRCS Surveillance Officer", "SCDSC",
+USER_ROLES = ["CHP", "CHV", "Facility Health Worker", "HIS Officer", "KRCS Surveillance Officer", "SCDSC",
 	"Public Health HQ", "County MOH / PHEOC", "MOH DDSR (National)", "Data & AI Administrator", "System Administrator"] + CHA_ROLES
 
 
@@ -448,6 +448,7 @@ def get_performance(region=None, sub_county=None, from_date=None, to_date=None, 
 		"cards": [
 			_card("users", "Active system users", len(people), f"{used} used the system in this period"),
 			_card("chps", "CHPs", roles.get("CHP", 0)),
+			_card("chvs", "CHVs", roles.get("CHV", 0)),
 			_card("chas", "CHAs", sum(roles.get(r, 0) for r in CHA_ROLES) if cha_exists else "—",
 				"" if cha_exists else "CHA role not set up yet"),
 			_card("whatsapp", "Submissions via WhatsApp", by_channel.get("WhatsApp", 0)),

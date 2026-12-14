@@ -101,7 +101,7 @@ after_migrate = [
 
 # Fixtures: shipped with the app and installed on every site on migrate
 SURVEILLANCE_ROLES = [
-	"System Administrator", "Public Health HQ", "CHP", "County MOH / PHEOC", "MOH DDSR (National)",
+	"System Administrator", "Public Health HQ", "CHP", "CHV", "County MOH / PHEOC", "MOH DDSR (National)",
 	"KRCS Surveillance Officer", "HIS Officer", "Facility Health Worker", "Data & AI Administrator",
 	"Knowledge Base Client", "WhatsApp Bot",
 ]

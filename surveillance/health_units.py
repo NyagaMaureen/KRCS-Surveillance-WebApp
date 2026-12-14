@@ -14,7 +14,7 @@ from frappe import _
 from surveillance.capabilities import has_capability, require_capability
 
 DT, CHILD = "Community Health Unit", "User Health Unit"
-CHP_ROLES = {"CHP", "Community Health Promoter"}
+CHP_ROLES = {"CHP", "Community Health Promoter", "CHV", "Community Health Volunteer"}   # a CHV works like a CHP (KRCS, 14 Dec 2026)
 CHA_ROLES = {"CHA", "Community Health Assistant"}
 
 

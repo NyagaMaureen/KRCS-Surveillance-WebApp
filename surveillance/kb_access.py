@@ -90,7 +90,7 @@ def unit_scopes(region=None, sub_county=None):
 
 def chw_roles():
 	"""Roles that read at community-health-worker level (site config kb_chw_roles, default CHP)."""
-	return set(_split(frappe.conf.get("kb_chw_roles") or "CHP"))
+	return set(_split(frappe.conf.get("kb_chw_roles") or "CHP,CHV"))
 
 
 def actor_level(user, roles, capabilities):

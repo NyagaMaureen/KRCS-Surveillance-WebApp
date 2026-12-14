@@ -51,7 +51,7 @@ def _in_app(users, subject, event):
 
 
 NO_EVENT_ALERTS = ("chp", "fhw", "dataai")   # workspaces that never get event alerts
-NO_EVENT_ALERT_ROLES = ("CHP", "Facility Health Worker")   # the same by main role, if a workspace is not set up
+NO_EVENT_ALERT_ROLES = ("CHP", "CHV", "Facility Health Worker")   # the same by main role, if a workspace is not set up
 
 
 def sub_county_users(sub_county_name, event=None):
