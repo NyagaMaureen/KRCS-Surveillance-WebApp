@@ -24,6 +24,8 @@ class WhatsAppSettings(Document):
 				field,
 				"\n".join(normalize_phone(n, self.country_code or "254") for n in numbers(self.get(field))),
 			)
+		if self.public_number:
+			self.public_number = normalize_phone(self.public_number, self.country_code or "254")
 		if self.welcome_image_url and not self.welcome_image_url.startswith("https://"):
 			frappe.throw(_("Welcome Image URL must start with https://"))
 		if self.cbs_writeback_url and not self.cbs_writeback_url.startswith(("https://", "http://")):

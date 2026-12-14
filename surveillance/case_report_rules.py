@@ -73,10 +73,10 @@ def validate_complete(doc, method=None):
 	if doc.report_date and doc.onset_date and getdate(doc.onset_date) > getdate(doc.report_date):
 		frappe.throw(_("Onset date cannot be after the report date."))
 
-# ---------- media consent (photos and voice notes), Kenya Data Protection Act 2019 ----------
+# ---------- media consent (photos, voice notes and videos), Kenya Data Protection Act 2019 ----------
 # Each photo / voice note says whether people are shown or recorded (people_shown) and, if so, who agreed
 # (consent: Person agreed / Parent or guardian agreed). People shown without consent is refused.
-MEDIA = ("Photo", "Voice Note")
+MEDIA = ("Photo", "Voice Note", "Video")
 CONSENTS = ("No one", "Person agreed", "Parent or guardian agreed")
 # WhatsApp does not ask the consent question yet; its media rows are accepted until it does.
 CONSENT_EXEMPT_CHANNELS = ("WhatsApp",)
@@ -91,7 +91,7 @@ def check_consent(attachment_type, people_shown=None, consent=None):
 	if consent and consent not in CONSENTS:
 		frappe.throw(_("Consent must be one of: {0}.").format(", ".join(CONSENTS)))
 	if shown is None:
-		frappe.throw(_("For photos and voice notes, say whether any person is shown or recorded."), title=_("Consent needed"))
+		frappe.throw(_("For photos, voice notes and videos, say whether any person is shown or recorded."), title=_("Consent needed"))
 	if shown and consent not in ("Person agreed", "Parent or guardian agreed"):
 		frappe.throw(_("A person is shown or recorded: record that they (or their parent or guardian) agreed, or remove it."),
 			title=_("Consent needed"))

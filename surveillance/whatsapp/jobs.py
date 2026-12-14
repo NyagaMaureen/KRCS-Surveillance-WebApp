@@ -41,7 +41,7 @@ DAY = 24 * 3600
 VOICE_TICKS = ((120, "slow"), (300, "late"))
 VOICE_LIMIT = 15 * 60
 
-ATTACHMENT_TYPES = {"image": "Photo", "audio": "Voice Note"}
+ATTACHMENT_TYPES = {"image": "Photo", "audio": "Voice Note", "video": "Video"}
 
 # Meta limits a template to 1024 characters once its values are filled in, so the question leaves room for the rest.
 TEMPLATE_QUESTION_CHARS = 650

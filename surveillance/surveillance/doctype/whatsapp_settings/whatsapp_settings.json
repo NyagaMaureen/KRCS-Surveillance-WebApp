@@ -8,6 +8,7 @@
   "enabled",
   "webhook_url",
   "phone_number_id",
+  "public_number",
   "business_account_id",
   "graph_api_version",
   "column_break_secrets",
@@ -87,6 +88,12 @@
    "fieldtype": "Data",
    "label": "Phone Number ID",
    "mandatory_depends_on": "enabled"
+  },
+  {
+   "description": "The number people message, with the country code, e.g. 254712345678. The mobile app shows a WhatsApp link to it; leave empty to hide the link.",
+   "fieldname": "public_number",
+   "fieldtype": "Data",
+   "label": "WhatsApp Number for Reporters"
   },
   {
    "description": "Optional. WhatsApp Business Account ID, for reference.",

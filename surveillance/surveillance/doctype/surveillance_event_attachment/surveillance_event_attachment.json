@@ -14,7 +14,7 @@
   {
    "fieldname": "attachment_type",
    "fieldtype": "Select",
-   "options": "Photo\nVoice Note\nText Note\nAttachment",
+   "options": "Photo\nVoice Note\nVideo\nText Note\nAttachment",
    "in_list_view": 1,
    "label": "Type"
   },

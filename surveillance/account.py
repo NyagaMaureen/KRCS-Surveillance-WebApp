@@ -6,6 +6,7 @@
 - The new password is saved with Frappe's update_password, so the Security Settings apply: password rules and
   minimum strength, sign out other sessions after a reset, and the link lasting as long as System Settings says.
 """
+import re
 from urllib.parse import parse_qs, urlparse
 
 import frappe
@@ -186,6 +187,10 @@ def login_problem(usr, pwd):
 	is reached, so the number of tries matches the setting."""
 	from frappe.auth import get_login_attempt_tracker
 	from frappe.utils.password import check_password
+	try:
+		usr = resolve_login_name(usr)   # a phone number: the account it belongs to
+	except frappe.AuthenticationError:
+		return {"deactivated": False}
 	usr = (usr or "").strip()
 	user = (frappe.db.get_value("User", {"name": usr}) or frappe.db.get_value("User", {"email": usr})
 		or frappe.db.get_value("User", {"username": usr}))
@@ -211,3 +216,128 @@ def login_problem(usr, pwd):
 			tracker.login_failed_count = limit + 1   # locked now (Frappe would allow one more try)
 		return {"deactivated": False, "locked": True, "lockedFor": lock_for, "attemptsLeft": 0}
 	return {"deactivated": False, "attemptsLeft": limit - failed}
+
+
+# ---------- Sign in with a phone number (KRCS mobile, 14 Dec 2026) ----------
+# Email, username or phone number + password. 07XXXXXXXX, 7XXXXXXXX, 2547XXXXXXXX and +2547XXXXXXXX are the same
+# number. Frappe's own "Allow Login using Mobile Number" compares the stored text exactly, so the number is turned
+# into the account name here, before Frappe looks the account up. Nothing else about signing in changes.
+PHONE_TEXT = re.compile(r"\+?[\d\s().-]{9,20}")
+
+
+def phone_key(raw):
+	"""The number in one form (2547XXXXXXXX) so different ways of writing it compare equal."""
+	from surveillance.whatsapp.conversation import normalize_phone
+	from surveillance.whatsapp.data import country_code
+	return normalize_phone(raw, country_code())
+
+
+def accounts_with_phone(raw, exclude=None):
+	"""Enabled accounts whose phone number is this number, however it is written."""
+	key = phone_key(raw)
+	if len(key) < 9:
+		return []
+	rows = frappe.db.sql("""select name, mobile_no from `tabUser`
+		where enabled = 1 and ifnull(mobile_no, '') != '' and name not in ('Administrator', 'Guest')""", as_dict=True)
+	return [r.name for r in rows if r.name != exclude and phone_key(r.mobile_no) == key]
+
+
+def resolve_login_name(usr):
+	"""What to sign in as: an email or username stays as typed; a phone number becomes its account's name.
+	No account with that number: unchanged (the usual "Invalid login"). Two accounts: refused with a clear message."""
+	usr = (usr or "").strip()
+	if not usr or "@" in usr or not PHONE_TEXT.fullmatch(usr):
+		return usr
+	if frappe.db.exists("User", usr):
+		return usr
+	found = accounts_with_phone(usr)
+	if len(found) == 1:
+		return found[0]
+	if len(found) > 1:
+		frappe.throw(_("This phone number is used by more than one account, so it cannot be used to sign in. "
+			"Sign in with your email address and ask your administrator to correct the number."), frappe.AuthenticationError)
+	return usr
+
+
+def install_phone_login():
+	"""Wrap Frappe's LoginManager.authenticate so /api/method/login accepts a phone number as `usr`. Safe to call
+	again and again; if Frappe has no such method it does nothing (use sign_in below)."""
+	try:
+		from frappe.auth import LoginManager
+		original = LoginManager.authenticate
+	except Exception:
+		return
+	if getattr(original, "_surveillance_phone", False):
+		return
+
+	def authenticate(self, user=None, pwd=None):
+		try:
+			if user:
+				user = resolve_login_name(user)
+			elif frappe.form_dict.get("usr"):
+				frappe.form_dict["usr"] = resolve_login_name(frappe.form_dict.get("usr"))
+		except frappe.AuthenticationError:
+			raise
+		except Exception:
+			frappe.log_error(title="Phone sign-in lookup failed")
+		return original(self, user, pwd)
+
+	authenticate._surveillance_phone = True
+	LoginManager.authenticate = authenticate
+
+
+install_phone_login()   # when this module is loaded
+
+
+def before_request():
+	"""hooks.py before_request: makes sure the wrapper above is installed in this worker."""
+	install_phone_login()
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 5)
+def sign_in(usr, pwd):
+	"""Same as /api/method/login (same session, same answers), with the phone number lookup built in. Use it if the
+	wrapper above is not active in a worker."""
+	frappe.form_dict["usr"] = resolve_login_name(usr)
+	frappe.form_dict["pwd"] = pwd
+	frappe.local.login_manager.login()
+
+
+def validate_phone_rules(doc, method=None):
+	"""User validate hook: no two enabled accounts share a phone number (it is how people sign in and how the WhatsApp
+	bot knows them). Checked when the number is new or changed, or the account is new or switched on, so an old
+	duplicate does not stop an unrelated save. A change to the number is kept in the account's timeline."""
+	mobile = (doc.get("mobile_no") or "").strip()
+	before = doc.get_doc_before_save() if not doc.is_new() else None
+	old = ((before.get("mobile_no") if before else "") or "").strip()
+	if mobile and doc.enabled and (doc.is_new() or mobile != old or (before and not before.enabled)):
+		others = accounts_with_phone(mobile, exclude=doc.name)
+		if others:
+			frappe.throw(_("The phone number {0} already belongs to another account ({1}). Each account needs its own number.")
+				.format(mobile, others[0]))
+	if before and mobile != old:
+		doc.flags.phone_change = (old, mobile)
+
+
+def log_phone_change(doc, method=None):
+	"""User on_update hook: who changed the phone number, from what to what."""
+	change = doc.flags.get("phone_change")
+	if not change:
+		return
+	old, new = change
+	doc.add_comment("Info", _("Phone number changed from {0} to {1} by {2}.").format(old or "(none)", new or "(none)",
+		frappe.session.user))
+
+
+@frappe.whitelist()
+def duplicate_phone_numbers():
+	"""Admins: enabled accounts that share a phone number (they cannot sign in with it until fixed)."""
+	frappe.only_for("System Manager")
+	groups = {}
+	for r in frappe.get_all("User", filters={"enabled": 1, "mobile_no": ["is", "set"], "name": ["not in", ["Administrator", "Guest"]]},
+			fields=["name", "mobile_no"], limit_page_length=0):
+		key = phone_key(r.mobile_no)
+		if len(key) >= 9:
+			groups.setdefault(key, []).append({"user": r.name, "phone": r.mobile_no})
+	return [{"number": k, "accounts": v} for k, v in groups.items() if len(v) > 1]

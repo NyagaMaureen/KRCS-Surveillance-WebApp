@@ -87,9 +87,9 @@ export default function Login() {
     <AuthLayout title="Welcome Back!" subtitle="Login to your account">
       <form onSubmit={handleLogin}>
         {justReset && !error && <p className="mb-5 text-sm font-semibold text-green-800">Your password has been changed. Log in with your new password.</p>}
-        <label className="block text-sm font-semibold text-gray-800 mb-1">Username or Email</label>
+        <label className="block text-sm font-semibold text-gray-800 mb-1">Email, username or phone number</label>
         <input value={usr} onChange={(e) => setUsr(e.target.value)} type="text" required autoComplete="username"
-          className={`${AUTH_INPUT} mb-5`} placeholder="Enter your username or email" />
+          className={`${AUTH_INPUT} mb-5`} placeholder="Enter your email, username or phone number" />
         <PasswordField label="Password" value={pwd} onChange={setPwd} placeholder="Enter your password" autoComplete="current-password" />
         {error && <p className="text-red-700 text-sm mb-4">{error}</p>}
         <button type="submit" disabled={loading} className={`${AUTH_BUTTON} mb-4`}>

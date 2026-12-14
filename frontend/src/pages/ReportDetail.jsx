@@ -65,6 +65,9 @@ function SupportingInfoItem({ item, onOpenImage, onRemove, picked, report, canAd
           {!noTranscript && picked && <VoicePicked picked={picked} report={report} canAdd={canAdd} onAdded={onAdded} />}
         </>
       )}
+      {item.attachment_type === 'Video' && (
+        <video controls preload="metadata" src={item.file} className="max-h-64 w-full max-w-md rounded-lg bg-black" aria-label="Video" />
+      )}
       {item.attachment_type === 'Text Note' && (
         <p className="text-sm text-gray-700 whitespace-pre-wrap">{item.text_content}</p>
       )}

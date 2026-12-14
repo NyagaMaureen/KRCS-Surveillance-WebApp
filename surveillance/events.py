@@ -707,9 +707,9 @@ def _report_details(report):
 
 
 def _report_media(report):
-	"""Photos and voice notes on a field report (and its updates), with the voice-note text, for the Signal step."""
+	"""Photos, voice notes and videos on a field report (and its updates), with the voice-note text, for the Signal step."""
 	rows = frappe.get_all("Case Report Attachment", filters={"parent": report, "parenttype": "Case Report",
-		"attachment_type": ["in", ["Photo", "Voice Note"]], "file": ["is", "set"]},
+		"attachment_type": ["in", ["Photo", "Voice Note", "Video"]], "file": ["is", "set"]},
 		fields=["name", "attachment_type", "file", "transcript", "transcript_status", "transcript_language", "spoken_language", "creation"],
 		order_by="idx asc")
 	from surveillance.voice_extract import for_rows

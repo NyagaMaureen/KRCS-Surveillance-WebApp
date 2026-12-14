@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'rea
 import { Link, useParams, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, AlertTriangle, Check, Link2, ShieldAlert, Sparkles, X, ExternalLink,
-  Camera, Mic, FileText, Paperclip, Phone, Scissors, MapPin, Building2, ChevronDown, CheckCircle2, Info, TrendingUp } from 'lucide-react'
+  Camera, Mic, Video, FileText, Paperclip, Phone, Scissors, MapPin, Building2, ChevronDown, CheckCircle2, Info, TrendingUp } from 'lucide-react'
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -493,7 +493,8 @@ function SignalMedia({ eventId, signalId, media, canAct, canAdd = canAct, report
 
   const photos = items.filter((m) => m.type === 'Photo')
   const voices = items.filter((m) => m.type === 'Voice Note')
-  if (!photos.length && !voices.length) return null
+  const videos = items.filter((m) => m.type === 'Video')
+  if (!photos.length && !voices.length && !videos.length) return null
   return (
     <div className="space-y-3">
       {voices.map((m, i) => {
@@ -514,6 +515,12 @@ function SignalMedia({ eventId, signalId, media, canAct, canAdd = canAct, report
           </div>
         )
       })}
+      {videos.map((m, i) => (
+        <div key={m.id} className="rounded-xl border border-gray-200 p-3">
+          <div className="mb-2 text-xs font-bold text-gray-900">Video{videos.length > 1 ? ` ${i + 1}` : ''}{from}</div>
+          <video controls preload="metadata" src={m.url} className="max-h-80 w-full max-w-md rounded-lg bg-black" aria-label="Video sent with the report" />
+        </div>
+      ))}
       {photos.length > 0 && (
         <div>
           <div className="mb-2 text-xs font-bold text-gray-900">{photos.length === 1 ? 'Photo' : `${photos.length} photos`}{from}</div>
@@ -651,6 +658,7 @@ function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, on
   const media = r.media || []
   const photos = media.filter((m) => m.type === 'Photo').length
   const voices = media.filter((m) => m.type === 'Voice Note').length
+  const videos = media.filter((m) => m.type === 'Video').length
   const lastReach = r.attempts.filter((a) => a.outcome === 'Reached').slice(-1)[0]
   const misses = r.attempts.filter((a) => a.outcome === 'No answer')
   const tries = r.tryChaAfter || 3
@@ -677,6 +685,8 @@ function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, on
                 {voices > 0 && <><Mic className="w-3 h-3" aria-hidden="true" />{voices} voice note{voices > 1 ? 's' : ''}</>}
                 {voices > 0 && photos > 0 && ' · '}
                 {photos > 0 && <><Camera className="w-3 h-3" aria-hidden="true" />{photos} photo{photos > 1 ? 's' : ''}</>}
+                {videos > 0 && (voices > 0 || photos > 0) && ' · '}
+                {videos > 0 && <><Video className="w-3 h-3" aria-hidden="true" />{videos} video{videos > 1 ? 's' : ''}</>}
               </button>
             )}
           </p>
@@ -2187,6 +2197,8 @@ function EvidenceGrid({ evidence, editable, busyKey, onRemove, onOpenPhoto }) {
             </button>
           ) : e.type === 'Voice Note' && e.file ? (
             <audio src={e.file} controls className="w-full" aria-label="Voice note" />
+          ) : e.type === 'Video' && e.file ? (
+            <video src={e.file} controls preload="metadata" className="max-h-64 w-full rounded-lg bg-black" aria-label="Video" />
           ) : e.type === 'Text Note' ? (
             <p className="text-sm text-gray-800 whitespace-pre-wrap break-words pr-6">{e.text}</p>
           ) : e.file ? (

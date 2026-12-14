@@ -130,18 +130,17 @@ def get_my_account():
 
 @frappe.whitelist(methods=["POST"])
 def update_my_profile(phone=None, photo=None, first_name=None, last_name=None):
-	"""Users may change their own name, phone number and photo (names added KRCS 18 Nov 2026). Everything else is
-	managed by an admin."""
+	"""Users may change their own name and photo. The phone number is how they sign in and how the WhatsApp bot knows
+	them, so only an administrator changes it (KRCS mobile, 14 Dec 2026); a different number here is refused, the
+	same number is ignored. Everything else is managed by an admin."""
 	user = frappe.session.user
 	if user == "Guest":
 		frappe.throw(_("Please log in."), frappe.PermissionError)
 	u = frappe.get_doc("User", user)
-	if phone is not None:
-		phone = phone.strip()
-		digits = "".join(c for c in phone if c.isdigit())
-		if phone and not (9 <= len(digits) <= 13):
-			frappe.throw(_("Enter a valid phone number."))
-		u.mobile_no = phone
+	if phone is not None and phone.strip():
+		from surveillance.account import phone_key
+		if phone_key(phone) != phone_key(u.mobile_no):
+			frappe.throw(_("Your phone number can only be changed by your administrator."), frappe.PermissionError)
 	if photo is not None:
 		u.user_image = photo or None
 	if first_name is not None:

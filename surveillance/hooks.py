@@ -184,7 +184,8 @@ doc_events = {
 	},
 	"Case Report": {
 		"validate": ["surveillance.case_report_rules.validate_complete", "surveillance.health_units.set_report_unit"],
-		"on_update": ["surveillance.events.on_case_report", "surveillance.transcription.on_case_report"],
+		"on_update": ["surveillance.events.on_case_report", "surveillance.transcription.on_case_report",
+			"surveillance.evidence_files.on_case_report"],   # files sent from the app belong to their report (14 Dec 2026)
 		"on_trash": "surveillance.events.on_case_report_trash",
 	},
 	# WhatsApp: staff are matched by User.mobile_no; lists come from these DocTypes
@@ -192,9 +193,11 @@ doc_events = {
 		"validate": ["surveillance.health_units.validate_user",   # CHP: one CHU, CHA: one or more (KRCS 17 Nov 2026)
 			"surveillance.system_admin.validate_user_roles",   # only System Managers give System Manager (KRCS 18 Nov 2026)
 			"surveillance.account.user_status_rules",   # Inactive / Suspended cannot log in (KRCS 18 Nov 2026)
-			"surveillance.user_scope.validate_other_sub_counties"],   # officers: more than one sub-county (KRCS 19 Nov 2026)
+			"surveillance.user_scope.validate_other_sub_counties",   # officers: more than one sub-county (KRCS 19 Nov 2026)
+			"surveillance.account.validate_phone_rules"],   # one phone number, one account (KRCS mobile, 14 Dec 2026)
 		"after_insert": "surveillance.whatsapp.data.clear_staff_cache",
 		"on_update": ["surveillance.whatsapp.data.clear_staff_cache",
+			"surveillance.account.log_phone_change",
 			"surveillance.account.end_sessions_when_disabled"],   # a deactivated user is signed out everywhere
 		"on_trash": "surveillance.whatsapp.data.clear_staff_cache",
 	},
@@ -277,7 +280,7 @@ scheduler_events = {
 
 # Request Events
 # ----------------
-# before_request = ["surveillance.utils.before_request"]
+before_request = ["surveillance.account.before_request"]   # phone-number sign-in (KRCS mobile, 14 Dec 2026)
 # after_request = ["surveillance.utils.after_request"]
 
 # Job Events

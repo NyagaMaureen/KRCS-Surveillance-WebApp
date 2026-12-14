@@ -435,7 +435,20 @@ def get_my_capabilities():
 		"primary_role": primary_role or "User",
 		"workspace": workspace,
 		"names": {k: CAPABILITY_MAP[k]["name"] for k in caps},
+		"whatsappNumber": _whatsapp_number(),   # the bot's public number; empty = the app hides the WhatsApp link
 	}
+
+
+def _whatsapp_number():
+	"""The WhatsApp bot's public number, from WhatsApp Settings (digits only, e.g. 254712345678), or None."""
+	try:
+		if not frappe.db.get_single_value("WhatsApp Settings", "enabled"):
+			return None
+		number = frappe.db.get_single_value("WhatsApp Settings", "public_number") or ""
+		digits = "".join(c for c in number if c.isdigit())
+		return digits or None
+	except Exception:
+		return None
 
 
 @frappe.whitelist()

@@ -3,6 +3,7 @@
   POST surveillance.reports.add_report_update(report, note, attachments=[], client_ref=None)
   GET  surveillance.reports.get_report_updates(report)
   POST surveillance.reports.record_sync_stats(stats)
+  GET  surveillance.reports.get_sync_success(from_date, to_date, days)   (admins: pilot KPI, KRCS mobile 14 Dec 2026)
 """
 import frappe
 from frappe import _
@@ -56,13 +57,15 @@ def add_report_update(report, note, attachments=None, client_ref=None, channel=N
 		if kind != "Text Note" and not a.get("file"):
 			frappe.throw(_("Upload the file first."))
 		shown, consent, recorded = check_consent(kind, a.get("people_shown"), a.get("consent"))
-		if a.get("consent_recorded_on") and kind in ("Photo", "Voice Note"):
+		if a.get("consent_recorded_on") and kind in ("Photo", "Voice Note", "Video"):
 			recorded = get_datetime(a["consent_recorded_on"])
 		rows.append({"attachment_type": kind, "file": a.get("file"), "text_content": (a.get("text_content") or "")[:2000] or None,
 			"people_shown": shown, "consent": consent, "consent_recorded_on": recorded,
 			"spoken_language": a.get("spoken_language") if a.get("spoken_language") in ("English", "Kiswahili", "Both") else None})
 	for r in rows:
 		_insert_child("Case Report Attachment", cr.name, "attachments", r)
+	from surveillance.evidence_files import attach
+	attach("Case Report", cr.name, [r["file"] for r in rows if r.get("file")])   # the files belong to the report
 	_insert_child("Case Report Update", cr.name, "updates", {"at": now_datetime(), "user": frappe.session.user,
 		"note": (note or f"{len(rows)} attachment(s) added")[:2000], "channel": (channel or "")[:40] or None, "client_ref": ref})
 	_on_event(cr.name, note, len(rows))
@@ -122,6 +125,59 @@ def record_sync_stats(stats):
 		frappe.get_doc({"doctype": "Mobile Sync Stats", "user": frappe.session.user, "device_id": device, "day": day,
 			**values}).insert(ignore_permissions=True)
 	return {"ok": True}
+
+
+SYNC_TARGET = 95   # SRS H.9 / Table 25: at least 95% of reports queued offline reach the server
+
+
+def sync_summary(from_d, to_d):
+	"""The pilot KPI "reports queued offline that were synced", from the app's daily numbers (Mobile Sync Stats).
+	queued = what the phones held to send that day, sent = what reached the server, rate = sent / queued.
+	Returns totals, per day, per week (Monday) and the phones below the target, worst first."""
+	rows = frappe.get_all("Mobile Sync Stats", filters={"day": ["between", [from_d, to_d]]},
+		fields=["day", "user", "device_id", "queued", "sent", "failed", "max_queue_age_minutes"], order_by="day asc", limit_page_length=0)
+
+	def rate(sent, queued):
+		return round(100 * min(cint(sent), cint(queued)) / cint(queued), 1) if cint(queued) else None
+
+	by_day, by_week, by_device = {}, {}, {}
+	for r in rows:
+		day = getdate(r.day)
+		week = str(frappe.utils.add_days(day, -day.weekday()))
+		for bucket, key in ((by_day, str(day)), (by_week, week)):
+			d = bucket.setdefault(key, {"day": key, "queued": 0, "sent": 0, "failed": 0, "devices": 0})
+			d["queued"] += cint(r.queued)
+			d["sent"] += cint(r.sent)
+			d["failed"] += cint(r.failed)
+			d["devices"] += 1
+		v = by_device.setdefault((r.user, r.device_id), {"user": r.user, "userName": get_fullname(r.user) if r.user else None,
+			"device": r.device_id, "queued": 0, "sent": 0, "failed": 0, "oldestQueuedMinutes": 0})
+		v["queued"] += cint(r.queued)
+		v["sent"] += cint(r.sent)
+		v["failed"] += cint(r.failed)
+		v["oldestQueuedMinutes"] = max(v["oldestQueuedMinutes"], cint(r.max_queue_age_minutes))
+	days_out = [{**d, "rate": rate(d["sent"], d["queued"])} for d in by_day.values()]
+	weeks_out = [{**d, "rate": rate(d["sent"], d["queued"])} for d in by_week.values()]
+	queued = sum(d["queued"] for d in days_out)
+	sent = sum(d["sent"] for d in days_out)
+	devices = [{**v, "rate": rate(v["sent"], v["queued"])} for v in by_device.values() if v["queued"]]
+	devices.sort(key=lambda v: (v["rate"], -v["queued"]))
+	total = rate(sent, queued)
+	return {"from": str(from_d), "to": str(to_d), "target": SYNC_TARGET, "queued": queued, "sent": sent,
+		"failed": sum(d["failed"] for d in days_out), "rate": total,
+		"meetsTarget": (total >= SYNC_TARGET) if total is not None else None,
+		"days": days_out, "weeks": weeks_out, "belowTarget": [v for v in devices if v["rate"] < SYNC_TARGET][:50]}
+
+
+@frappe.whitelist()
+def get_sync_success(from_date=None, to_date=None, days=30):
+	"""sync_summary for admins (View Analytics). Assumes `queued` is what the phone queued that day and `sent` what
+	reached the server that day."""
+	from surveillance.capabilities import require_capability
+	require_capability("view_analytics")
+	to_d = getdate(to_date) if to_date else getdate(nowdate())
+	from_d = getdate(from_date) if from_date else frappe.utils.add_days(to_d, -(cint(days) or 30) + 1)
+	return sync_summary(from_d, to_d)
 
 
 @frappe.whitelist()

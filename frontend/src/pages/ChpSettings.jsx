@@ -78,7 +78,7 @@ export default function ChpSettings() {
   async function saveProfile() {
     setSaving(true)
     try {
-      setAcc(await updateMyProfile({ phone: form.phone, first_name: form.firstName, last_name: form.lastName }))
+      setAcc(await updateMyProfile({ first_name: form.firstName, last_name: form.lastName }))
       setEditing(false)
       flash('Profile updated')
     } catch (e) {
@@ -168,8 +168,7 @@ export default function ChpSettings() {
               </>
             )}
             <ReadField label="Email address" icon={Mail} value={acc.email} />
-            {editing ? <EditField label="Phone number" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+254 7..." />
-              : <ReadField label="Phone number" icon={Phone} value={acc.phone} />}
+            <ReadField label="Phone number" icon={Phone} value={acc.phone} />
             <ReadField label="Location" icon={MapPin} value={place} />
             {acc.healthUnits?.length > 0 && (
               <ReadField label={acc.healthUnits.length > 1 ? 'Community Health Units' : 'Community Health Unit'} icon={Building2} value={acc.healthUnits.join(', ')} />
@@ -180,10 +179,10 @@ export default function ChpSettings() {
             <div className="flex items-center gap-2 mt-4">
               <button type="button" onClick={saveProfile} disabled={saving} className={BTN_PRIMARY}>{saving ? 'Saving…' : 'Save'}</button>
               <button type="button" onClick={() => setEditing(false)} className={BTN_SECONDARY}>Cancel</button>
-              <p className="text-xs text-gray-400 ml-2">Email, location and role are set by your administrator.</p>
+              <p className="text-xs text-gray-400 ml-2">Email, phone number, location and role are set by your administrator.</p>
             </div>
           ) : (
-            <p className="text-xs text-gray-400 mt-4">You can change your name, phone number and photo. Ask your administrator to change anything else.</p>
+            <p className="text-xs text-gray-400 mt-4">You can change your name and photo. Ask your administrator to change your phone number or anything else.</p>
           )}
         </section>
 

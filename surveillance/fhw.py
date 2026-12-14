@@ -213,7 +213,7 @@ def referral_report(task):
 			notes.append({"kind": "Text note", "text": a.text_content})
 		elif a.attachment_type == "Voice Note" and a.transcript:
 			notes.append({"kind": "Voice note (transcript)", "text": a.transcript})
-	files = sum(1 for a in (r.attachments or []) if a.attachment_type in ("Photo", "Attachment") or (a.attachment_type == "Voice Note" and not a.transcript))
+	files = sum(1 for a in (r.attachments or []) if a.attachment_type in ("Photo", "Video", "Attachment") or (a.attachment_type == "Voice Note" and not a.transcript))
 	out["report"] = {
 		"id": r.name, "status": REPORT_STATUS.get(r.status, r.status),
 		"disease": _disease_name(r.suspected_disease), "alsoConsistentWith": r.also_consistent_with or "",

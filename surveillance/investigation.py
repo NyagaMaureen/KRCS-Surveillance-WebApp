@@ -65,7 +65,7 @@ def key_check(answers):
 	return {"total": total, "yes": yes, "no": no, "needed": needed,
 		"met": total == 0 or yes >= needed,
 		"failed": total > 0 and (total - no) < needed}   # cannot reach half any more
-EVIDENCE_TYPES = ("Photo", "Voice Note", "Text Note", "Attachment")
+EVIDENCE_TYPES = ("Photo", "Voice Note", "Video", "Text Note", "Attachment")
 
 # Asked for every disease unless the protocol has its own list.
 # "Was the reporter reached?" and "Does it meet the case definition?" are checked on EACH report (check_report);
@@ -678,7 +678,7 @@ def add_evidence(event, attachment_type, file_url=None, text=None, people_shown=
 		return _shape(doc)
 	from surveillance.case_report_rules import check_consent
 	shown, consent, recorded = check_consent(attachment_type, people_shown, consent)
-	if consent_recorded_on and shown is not None and attachment_type in ("Photo", "Voice Note"):
+	if consent_recorded_on and shown is not None and attachment_type in ("Photo", "Voice Note", "Video"):
 		from frappe.utils import get_datetime
 		recorded = get_datetime(consent_recorded_on)   # when the app asked the question, offline
 	if attachment_type == "Text Note" and not (text or "").strip():
@@ -690,6 +690,9 @@ def add_evidence(event, attachment_type, file_url=None, text=None, people_shown=
 		"consent_recorded_on": recorded, "client_ref": ref})
 	_log(doc, f"{attachment_type} added", (text or "")[:200] or (file_url or "").split("/")[-1])
 	doc.save(ignore_permissions=True)
+	if file_url:
+		from surveillance.evidence_files import attach
+		attach("Surveillance Event", doc.name, [file_url])   # the file belongs to the event, so officers can open it
 	return _shape(doc)
 
 
