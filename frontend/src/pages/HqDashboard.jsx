@@ -49,7 +49,7 @@ const CARD_ICONS = {
   signals: Radio, closed: CheckCheck, escalated: ArrowUpRight, pending: Hourglass, channels: Wifi,
   submitted: Radio, investigating: Search, followups: Footprints, referrals: ArrowRightLeft, responses: ListChecks,
   true: CheckCheck, false: RotateCcw, accuracy: Percent, verified24: Clock, confirm: ShieldCheck, investigation: Search,
-  users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent,
+  users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent, sync: RefreshCw,
 }
 
 const tick = { color: '#111827', font: { family: CHART_FONT.family, size: 11 } }
@@ -641,6 +641,21 @@ function CommunityTab({ filters, stamp }) {
 
 // ---------- System Performance ----------
 
+// weekly share of queued reports that were synced, with the target as a line
+function SyncBars({ sync }) {
+  const w = sync.weekly
+  const labels = w.labels.map((d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))
+  const opts = barOpts(false)
+  opts.scales.y = { ...opts.scales.y, max: 100, ticks: { ...opts.scales.y.ticks, callback: (v) => `${v}%` } }
+  opts.plugins = { ...opts.plugins, tooltip: { ...tooltip, callbacks: { label: (i) => `${i.parsed.y}% synced` } } }
+  return (
+    <Bar data={{ labels, datasets: [
+      { type: 'bar', label: 'Synced', data: w.data, backgroundColor: w.data.map((v) => (v >= sync.target ? NAVY : RED)), borderRadius: 3, maxBarThickness: 44 },
+      { type: 'line', label: 'Target', data: w.data.map(() => sync.target), borderColor: '#6b7280', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 },
+    ] }} options={opts} />
+  )
+}
+
 function PerformanceTab({ filters, stamp }) {
   const { data, error } = useTabData(getHqPerformance, filters, stamp)
   const comp = useMemo(() => data?.completeness?.facilities || [], [data])
@@ -658,6 +673,30 @@ function PerformanceTab({ filters, stamp }) {
           {data.dataQuality ? <HBar series={data.dataQuality} color={NAVY} label="Issues" /> : <Empty>You do not have access to Data Quality.</Empty>}
         </Panel>
         <Panel title="Signals submitted by hour of day" icon={Clock}><VBar series={data.hours} color={NAVY} /></Panel>
+        <Panel title="Offline reports synced, by week" icon={RefreshCw}
+          note={data.sync ? `Reports phones queued that reached the server. Target ${data.sync.target}%` : 'Reports phones queued that reached the server'}>
+          {data.sync ? <SyncBars sync={data.sync} /> : <Empty>No phone has reported queued reports yet.</Empty>}
+        </Panel>
+        <Panel title="Phones below the sync target" icon={Smartphone} height={null}
+          note="Phones where fewer than the target share of queued reports reached the server">
+          {data.sync?.belowTarget?.length ? (
+            <div className="max-h-72 overflow-auto">
+              <table className="red-head w-full border-collapse text-sm">
+                <thead><tr className="text-left text-xs"><th className="px-3 py-2">User</th><th className="px-3 py-2">Queued</th><th className="px-3 py-2">Sent</th><th className="px-3 py-2">Synced</th></tr></thead>
+                <tbody>
+                  {data.sync.belowTarget.map((d) => (
+                    <tr key={`${d.user}-${d.device}`}>
+                      <td className="px-3 py-2 font-medium text-gray-900">{d.userName || d.user || 'Unknown'}</td>
+                      <td className="px-3 py-2 text-gray-900">{d.queued}</td>
+                      <td className="px-3 py-2 text-gray-900">{d.sent}</td>
+                      <td className="px-3 py-2 font-semibold text-gray-900">{d.rate}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="py-8 text-center text-sm text-gray-900">{data.sync ? 'Every phone is at or above the target.' : 'No phone has reported queued reports yet.'}</p>}
+        </Panel>
         {/* the Monitoring Reports R38 measures for the same period and area; how each is obtained is in that report */}
         <Panel title="AI performance" icon={Sparkles} note="Each AI part against its target" height={null}>
           <TargetLine measures={data.aiMeasures || []} className="mb-3" />

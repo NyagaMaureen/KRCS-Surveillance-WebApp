@@ -398,6 +398,25 @@ def _ai_measures(f):
 		return []
 
 
+def _sync(f):
+	"""Offline reports synced (pilot KPI, SRS H.9 / Table 25): the share of reports the phones queued that reached the
+	server, from the app's daily numbers. Same period as the rest of the tab."""
+	try:
+		from surveillance.reports import SYNC_TARGET, sync_summary
+		d = sync_summary(f.from_d, f.to_d) if frappe.db.table_exists("Mobile Sync Stats") else None
+	except Exception:
+		frappe.log_error(title="Dashboard: sync success failed", message=frappe.get_traceback())
+		d = None
+	if not d or not d["queued"]:
+		return {"card": _card("sync", "Offline reports synced", "—", "no phone has reported queued reports yet"), "detail": None}
+	note = f"{d['sent']:,} of {d['queued']:,} queued. Target {SYNC_TARGET}%" + ("" if d["meetsTarget"] else ": not met")
+	weeks = [w for w in d["weeks"] if w["rate"] is not None]
+	return {"card": _card("sync", "Offline reports synced", f"{d['rate']}%", note),
+		"detail": {"target": SYNC_TARGET, "rate": d["rate"], "queued": d["queued"], "sent": d["sent"], "failed": d["failed"],
+			"weekly": {"labels": [w["day"] for w in weeks], "data": [w["rate"] for w in weeks]},
+			"belowTarget": d["belowTarget"][:20]}}
+
+
 @frappe.whitelist()
 def get_performance(region=None, sub_county=None, from_date=None, to_date=None, channel=None, status=None, category=None):
 	require_capability(VIEW)
@@ -421,6 +440,7 @@ def get_performance(region=None, sub_county=None, from_date=None, to_date=None, 
 	if f.sub_county:
 		subs = {s for s in subs if s == f.sub_county}
 	role_keys = [r for r in USER_ROLES if roles.get(r)]
+	sync = _sync(f)
 	return {
 		"cards": [
 			_card("users", "Active system users", len(people), f"{used} used the system in this period"),
@@ -431,7 +451,9 @@ def get_performance(region=None, sub_county=None, from_date=None, to_date=None, 
 			_card("mobile", "Submissions via mobile app", by_channel.get("Mobile", 0)),
 			_card("questions", "Questions to the AI chatbot", questions),
 			_card("answer_rate", "Questions answered", "—" if rate is None else f"{rate}%", "a usable answer was returned"),
+			sync["card"],
 		],
+		"sync": sync["detail"],
 		"usersByRole": {"labels": role_keys, "data": [roles[r] for r in role_keys]},
 		"chatbotDiseases": asked,
 		"channels": _bars(by_channel, CHANNELS, CHANNEL_LABEL),
