@@ -17,7 +17,7 @@ import EpiTrends from './EpiTrends'
 import SurveillanceMap from './SurveillanceMap'
 import { useCapabilities } from '../context/CapabilitiesContext'
 import { AiScorecard, TargetLine } from '../components/ai/AiScorecard'
-import { getHqGlance, getHqSurveillance, getHqPerformance, getHqStatus, getHqFilterOptions, currentUserFullName } from '../api/frappe'
+import { getHqGlance, getHqSurveillance, getHqCommunity, getHqPerformance, getHqStatus, getHqFilterOptions, currentUserFullName } from '../api/frappe'
 import { removeBrackets } from '../utils/text'
 
 // System Administrator dashboard (KRCS Dashboard re-organization, 13 Nov 2026): five tabs, each with cards and charts.
@@ -36,6 +36,7 @@ const TABS = [
   { key: 'glance', label: 'At a Glance', icon: Gauge, filters: true },
   { key: 'surveillance', label: 'Surveillance & Response', icon: ShieldCheck, filters: true, category: true },
   { key: 'epi', label: 'Epidemiological Trends', icon: TrendingUp, requires: 'view_alerts' },
+  { key: 'community', label: 'Community surveillance performance', icon: Users, filters: true },
   { key: 'performance', label: 'System Performance', icon: Activity, filters: true, requires: 'view_analytics', hq: true },
   { key: 'maps', label: 'Maps', icon: MapIcon, requires: 'view_surveillance_map' },
 ]
@@ -47,6 +48,7 @@ const TITLES = { full: 'KRCS Admin Dashboard', officer: 'Surveillance Officer Da
 const CARD_ICONS = {
   signals: Radio, closed: CheckCheck, escalated: ArrowUpRight, pending: Hourglass, channels: Wifi,
   submitted: Radio, investigating: Search, followups: Footprints, referrals: ArrowRightLeft, responses: ListChecks,
+  true: CheckCheck, false: RotateCcw, accuracy: Percent, verified24: Clock, confirm: ShieldCheck, investigation: Search,
   users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent,
 }
 
@@ -215,6 +217,7 @@ export default function HqDashboard() {
       <DashExportContext.Provider value={exportCtx}>
         {tab.key === 'glance' && <GlanceTab filters={query} stamp={stamp} />}
         {tab.key === 'surveillance' && <SurveillanceTab filters={query} stamp={stamp} />}
+        {tab.key === 'community' && <CommunityTab filters={query} stamp={stamp} />}
         {tab.key === 'performance' && <PerformanceTab filters={query} stamp={stamp} />}
       </DashExportContext.Provider>
       {tab.key === 'epi' && <Embedded><EpiTrends key={stamp} /></Embedded>}
@@ -545,6 +548,91 @@ function SurveillanceTab({ filters, stamp }) {
               { type: 'line', label: 'Target (24 h)', data: rt.labels.map(() => rt.target), borderColor: RED, borderDash: [6, 4], borderWidth: 2, pointRadius: 0 },
             ] }} options={{ ...barOpts(false), plugins: { legend: legendBottom, tooltip } }} />
           ) : <Empty>No events had verification started in this period.</Empty>}
+        </Panel>
+      </div>
+    </>
+  )
+}
+
+// ---------- Community surveillance performance ----------
+// How well community reporting performs (KRCS UAT 8 Dec 2026): true and false signals, timeliness, accuracy, action taken.
+// Signals are reports, not cases; nothing here is added to facility case counts. Data: surveillance.community_performance
+
+function CommunityTab({ filters, stamp }) {
+  const fetcher = useCallback((f) => getHqCommunity(f), [])
+  const { data, error } = useTabData(fetcher, filters, stamp)
+  if (!data) return <Loading error={error} />
+  const df = data.detectedFirst
+  const dfw = data.detectedFirstWeekly
+  const acc = data.accuracyWeekly
+  const tim = data.timelinessWeekly
+  const stack = (label, key, color) => ({ label, data: acc[key], backgroundColor: color, borderRadius: 2, maxBarThickness: 36, stack: 's' })
+  return (
+    <>
+      <p className="mb-4 text-sm text-gray-900">
+        Community signals are reports, not cases, and are not added to the facility case counts. A true signal passed verification; a false signal was discarded at verification.
+      </p>
+      <Cards cards={data.cards} />
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Panel title="Signals each week: true, false and pending" icon={TrendingUp} note="Each bar is the signals reported that week, split by what verification found. Pending are not yet reviewed.">
+          {has({ data: [...acc.true, ...acc.false, ...acc.pending] }) ? (
+            <Bar data={{ labels: acc.labels, datasets: [stack('True', 'true', NAVY), stack('False', 'false', RED), stack('Pending', 'pending', GREY)] }}
+              options={{ ...barOpts(false), scales: { x: { stacked: true, grid: { display: false }, ticks: tick }, y: { stacked: true, beginAtZero: true, grid, ticks: { ...tick, precision: 0 } } }, plugins: { legend: legendBottom, tooltip } }} />
+          ) : <Empty />}
+        </Panel>
+        <Panel title="Events with verification started within 24 hours" icon={Clock} note={`Each week, from the event arriving. Target ${data.targets.percent}%. ${tim.onTime} on time, ${tim.late} late.`}>
+          {tim.percent.some((p) => p !== null) ? (
+            <Bar data={{ labels: tim.labels, datasets: [
+              { type: 'bar', label: '% within 24 hours', data: tim.percent, backgroundColor: NAVY, borderRadius: 3, maxBarThickness: 36 },
+              { type: 'line', label: `Target (${tim.target}%)`, data: tim.labels.map(() => tim.target), borderColor: RED, borderDash: [6, 4], borderWidth: 2, pointRadius: 0 },
+            ] }} options={{ ...barOpts(false), scales: { x: { grid: { display: false }, ticks: tick }, y: { beginAtZero: true, max: 100, grid, ticks: tick } }, plugins: { legend: legendBottom, tooltip } }} />
+          ) : <Empty>No community events were due for verification in this period.</Empty>}
+        </Panel>
+        <Panel title="Signals by channel" icon={Wifi} note="USSD is the CBS platform feed">
+          <HBar series={data.channels} color={RED} label="Signals" />
+        </Panel>
+        <Panel title="Who detected the event first" icon={Search}
+          note={`Events by the type of their earliest signal, each week. In total: ${df.data[0]} community, ${df.data[1]} facility.`}>
+          {dfw.labels.length ? (
+            <Bar data={{ labels: dfw.labels, datasets: [
+              { label: 'Community', data: dfw.community, backgroundColor: NAVY, borderRadius: 2, maxBarThickness: 36, stack: 's' },
+              { label: 'Facility', data: dfw.facility, backgroundColor: RED, borderRadius: 2, maxBarThickness: 36, stack: 's' },
+            ] }} options={{ ...barOpts(false), scales: { x: { stacked: true, grid: { display: false }, ticks: tick }, y: { stacked: true, beginAtZero: true, grid, ticks: { ...tick, precision: 0 } } }, plugins: { legend: legendBottom, tooltip } }} />
+          ) : <Empty />}
+        </Panel>
+        <Panel title="Action taken" icon={Footprints} height="h-auto">
+          <ul className="divide-y divide-gray-100 text-sm text-gray-900">
+            {data.actions.map((a) => (
+              <li key={a.label} className="flex items-center justify-between gap-4 py-3">
+                <span><span className="font-bold">{a.label}</span><br /><span className="text-xs">{a.note}</span></span>
+                <span className="text-xl font-bold">{a.value}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel title="Signals by sub-county" icon={Percent} note="Accuracy is true signals out of those reviewed (true and false). Pending signals are not counted in it." className="xl:col-span-2" height="h-auto">
+          {data.byArea.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-gray-900">
+                <thead><tr className="border-b border-gray-200 text-xs uppercase"><th className="py-2 pr-4">Sub-county</th><th className="py-2 pr-4">Signals</th><th className="py-2 pr-4">True</th><th className="py-2 pr-4">False</th><th className="py-2 pr-4">Pending</th><th className="py-2">Accuracy</th></tr></thead>
+                <tbody>
+                  {data.byArea.map((a) => (
+                    <tr key={a.area} className="border-b border-gray-100">
+                      <td className="py-2 pr-4 font-bold">{a.area}</td><td className="py-2 pr-4">{a.signals}</td><td className="py-2 pr-4">{a.true}</td><td className="py-2 pr-4">{a.false}</td><td className="py-2 pr-4">{a.pending}</td>
+                      <td className="py-2">{a.accuracy === null ? 'Not reviewed yet' : `${a.accuracy}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <Empty />}
+        </Panel>
+        <Panel title="Not measured yet" icon={Hourglass} note="These need data the system does not hold yet" className="xl:col-span-2" height="h-auto">
+          <ul className="divide-y divide-gray-100 text-sm text-gray-900">
+            {data.notYet.map((n) => (
+              <li key={n.label} className="py-3"><span className="font-bold">{n.label}</span><br /><span className="text-xs">{n.why}</span></li>
+            ))}
+          </ul>
         </Panel>
       </div>
     </>
