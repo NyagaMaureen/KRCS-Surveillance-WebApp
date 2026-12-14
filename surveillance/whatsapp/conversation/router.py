@@ -114,7 +114,7 @@ class RAddOrNew(State):
 		back = s.route_back if s.route_back in STATES else "r_review"
 		value = s.pending_report
 		if choice == "add":
-			s.draft.notes.append(value[:1000])
+			s.draft.notes.append(value)
 			s.pending_report = s.route_back = None
 			return go(back, text(t(s)["routeAdded"]))
 		if choice == "new":

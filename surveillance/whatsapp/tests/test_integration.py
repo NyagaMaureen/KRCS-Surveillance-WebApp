@@ -242,6 +242,25 @@ class TestWhatsAppIntegration(FrappeTestCase):
 			jobs.process_inbox(PHONE)
 		self.assertIn("something went wrong", self.wa.sent[-1][1]["body"])
 
+	def test_a_reply_that_never_arrived_is_sent_again_with_the_next_message(self):
+		refused = WhatsAppError("WhatsApp API 401 (code 190): Authentication Error", status=401, code=190)
+		with (
+			patch.object(self.wa, "send", side_effect=refused),
+			patch.object(jobs, "alert_token_refused") as alert,
+			patch.object(jobs.frappe, "log_error"),
+		):
+			self.receive({"type": "text", "text": "hi"})
+		alert.assert_called_once()
+		session = sessions.load(PHONE)
+		self.assertTrue(session.undelivered)
+		state = session.state
+		self.receive({"type": "text", "text": "hello?"})  # sent because nothing came back
+		self.assertIn("didn't reach you", self.wa.sent[0][1]["body"])
+		self.assertEqual(self.wa.sent[1][1]["header"], "Welcome to Kenya Red Cross Society")
+		session = sessions.load(PHONE)
+		self.assertFalse(session.undelivered)
+		self.assertEqual(session.state, state)  # "hello?" was not taken as an answer
+
 	def test_messages_behind_a_stale_lock_are_answered(self):
 		lock = frappe.cache.make_key(jobs.LOCK.format(PHONE))
 		frappe.cache.set(lock, 1, ex=60)  # left by a worker that died
@@ -618,12 +637,12 @@ class TestWhatsAppIntegration(FrappeTestCase):
 
 	def test_voice_note_setting_uses_the_sites_speech_service(self):
 		settings = frappe.get_doc("WhatsApp Settings")
-		settings.update({"voice_transcription": 1, "transcription_timeout": 7})
+		settings.update({"voice_transcription": 1})
 		self.wa.files["v1"] = (b"ogg bytes", "audio/ogg")
 		stt = {"stt_url": "http://stt.test/", "stt_token": "tok"}
 		with patch.dict(frappe.conf, stt), patch("surveillance.whatsapp.transcribe.requests.post") as post:
 			post.return_value.json.return_value = {"text": " watoto wanaharisha ", "language": "sw"}
-			heard = jobs.voice_transcriber(settings)({"media_id": "v1", "mime_type": "audio/ogg"})
+			heard = jobs.voice_transcriber(settings, timeout=7)({"media_id": "v1", "mime_type": "audio/ogg"})
 			self.assertEqual(heard, {"text": "watoto wanaharisha", "language": "sw"})
 			self.assertEqual(post.call_args.args[0], "http://stt.test/transcribe")
 			# the request surveillance.transcription sends; WhatsApp doesn't ask the language, so it is detected
@@ -631,6 +650,8 @@ class TestWhatsAppIntegration(FrappeTestCase):
 			self.assertEqual(post.call_args.kwargs["data"], {"language": "auto"})
 			self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer tok")
 			self.assertEqual(post.call_args.kwargs["timeout"], 7)
+			jobs.voice_transcriber(settings)({"media_id": "v1"})
+			self.assertEqual(post.call_args.kwargs["timeout"], jobs.VOICE_LIMIT)  # read in the background
 
 			post.return_value.json.return_value = {"text": "  ", "language": "sw"}
 			self.assertIsNone(jobs.voice_transcriber(settings)({"media_id": "v1"}))  # nothing heard
@@ -882,6 +903,25 @@ class TestWhatsAppIntegration(FrappeTestCase):
 			with patch.object(frappe.cache, "set_value") as save:
 				sessions.save(s)
 		self.assertEqual(save.call_args.kwargs["expires_in_sec"], 7 * 24 * 3600)
+
+	def test_an_unfinished_report_survives_losing_redis(self):
+		s = sessions.load(PHONE)
+		s.state, s.draft = "r_count", AttrDict(symptoms=["x"])
+		sessions.save(s)
+		frappe.cache.delete_value(sessions.KEY.format(PHONE))
+		back = sessions.load(PHONE)
+		self.assertEqual((back.state, back.draft.symptoms), ("r_count", ["x"]))
+		row = frappe.db.get_value(sessions.DOCTYPE, PHONE, ["state", "has_draft", "session_version"], as_dict=True)
+		self.assertEqual((row.state, row.has_draft, row.session_version), ("r_count", 1, back.version))
+
+	def test_a_session_saved_from_an_older_version_is_refused(self):
+		slow, fast = sessions.load(PHONE), sessions.load(PHONE)
+		fast.state = "r_deaths"
+		sessions.save(fast)
+		slow.state = "r_age"
+		with self.assertRaises(sessions.StaleSession):
+			sessions.save(slow)
+		self.assertEqual(sessions.load(PHONE).state, "r_deaths")
 
 	def receive(self, inp):
 		jobs.process_event({"id": frappe.generate_hash(), "from": PHONE, "name": "Amina", "input": inp})

@@ -36,7 +36,7 @@ def describe(s, value, ctx, x=None):
 	extraction is at least 70% sure of); then questions for what is still missing only."""
 	x = x or extract_report(value, ctx, nairobi_date(ctx.now()), s.lang)
 	d = s.draft
-	d.description = str(value).strip()[:1000]
+	d.description = str(value).strip()
 	d.extraction = AttrDict(
 		extractor=x["extractor"],
 		threat=x["threat"],
@@ -50,12 +50,20 @@ def describe(s, value, ctx, x=None):
 	# Typed into a report, a question about symptoms is still a report ("my child has fever, what do I do?").
 	if not x["is_report"] and not x["fill"].get("symptoms"):
 		return go("r_not_report")
+	from surveillance.whatsapp.conversation import understand
+
+	understand.alert(s, value, x, ctx)  # 4k: deaths or danger signs typed in passing reach the desk now
 	for field, val in x["fill"].items():
 		if field == "symptoms":
 			d.symptoms = _unique([*d.symptoms, *val])
 		else:
 			d[field] = val
 		d.extraction.filled[field] = val
+	understand.facts_from(d, x, x["fill"])
+	d.absent_symptoms = [a for a in x.get("absent") or [] if a not in d.symptoms]
+	for field, val in x["offered"].items():  # said, but too vaguely to fill in: asked, and kept for the desk
+		if field not in x["fill"]:
+			understand.uncertain(d, f"{field}: maybe {val} ({(x['confidence'].get(field) or 0):.2f})")
 	humans = HUMANS in (ctx.data.catalog()["options"].get("category") or [])
 	if humans and not d.category and x["offered"].get("category") not in (ANIMALS, ALL_DISEASE):
 		# Nothing points to animals: a human disease, shown at review where one tap changes it.

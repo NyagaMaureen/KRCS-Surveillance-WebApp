@@ -27,7 +27,7 @@ class ChatbotClient:
 		try:
 			r = requests.post(
 				self.base + "/classify-intent",
-				json={"text": str(message)[:2000]},
+				json={"text": str(message)},  # 5c: read in full
 				headers=self.headers,
 				timeout=self.timeout,
 			)

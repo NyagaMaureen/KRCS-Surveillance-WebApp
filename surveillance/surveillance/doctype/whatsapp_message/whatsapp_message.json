@@ -1,0 +1,59 @@
+{
+ "actions": [],
+ "autoname": "field:key",
+ "creation": "2026-12-10 10:00:00.000000",
+ "description": "6b: the few WhatsApp messages the desk can edit, in English and Kiswahili. Empty means the built-in wording. Editing the privacy notice or the full privacy text asks everyone to agree again: get the DPO's approval first.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "key",
+  "text_en",
+  "text_sw"
+ ],
+ "fields": [
+  {
+   "fieldname": "key",
+   "fieldtype": "Select",
+   "label": "Message",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "options": "privacy_notice\nprivacy_full\nout_of_area\nphoto_tip"
+  },
+  {
+   "fieldname": "text_en",
+   "fieldtype": "Text",
+   "label": "English"
+  },
+  {
+   "fieldname": "text_sw",
+   "fieldtype": "Text",
+   "label": "Kiswahili"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Surveillance",
+ "name": "WhatsApp Message",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "key"
+}
