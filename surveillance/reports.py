@@ -130,49 +130,86 @@ def record_sync_stats(stats):
 SYNC_TARGET = 95   # SRS H.9 / Table 25: at least 95% of reports queued offline reach the server
 
 
+def _json_int(text, key):
+	try:
+		v = frappe.parse_json(text or "{}").get(key)
+		return cint(v) if v is not None else None
+	except Exception:
+		return None
+
+
 def sync_summary(from_d, to_d):
-	"""The pilot KPI "reports queued offline that were synced", from the app's daily numbers (Mobile Sync Stats).
-	queued = what the phones held to send that day, sent = what reached the server, rate = sent / queued.
-	Returns totals, per day, per week (Monday) and the phones below the target, worst first."""
-	rows = frappe.get_all("Mobile Sync Stats", filters={"day": ["between", [from_d, to_d]]},
-		fields=["day", "user", "device_id", "queued", "sent", "failed", "max_queue_age_minutes"], order_by="day asc", limit_page_length=0)
+	"""The pilot KPI "reports queued offline that were synced", from the app's sync rows (Mobile Sync Stats).
+
+	What the app sends (confirmed with the app team, 14 Dec 2026): `queued` and `sent` are RUNNING TOTALS on that phone for
+	that account, never reset; `failed`, `pending` and `max_queue_age_minutes` are the state at the moment of sending.
+	A row is sent about once a day, only when the app is open. So the reports queued in a period are the DIFFERENCE between
+	the running totals at the end and at the start; a day's own figure is that row minus the row before it. A device's first
+	row counts from zero (the totals start at zero on install). A total that goes down means the phone was reset: the new
+	total is counted as new. rate = sent / queued over the same differences.
+	Returns totals, per week (Monday of the row's day), the phones below the target and what is waiting or stuck now."""
+	rows = frappe.get_all("Mobile Sync Stats", filters={"day": ["<=", to_d]},
+		fields=["day", "user", "device_id", "queued", "sent", "failed", "max_queue_age_minutes", "stats"], order_by="day asc", limit_page_length=0)
+	by_dev = {}
+	for r in rows:
+		by_dev.setdefault((r.user, r.device_id), []).append(r)
 
 	def rate(sent, queued):
 		return round(100 * min(cint(sent), cint(queued)) / cint(queued), 1) if cint(queued) else None
 
-	by_day, by_week, by_device = {}, {}, {}
-	for r in rows:
-		day = getdate(r.day)
-		week = str(frappe.utils.add_days(day, -day.weekday()))
-		for bucket, key in ((by_day, str(day)), (by_week, week)):
-			d = bucket.setdefault(key, {"day": key, "queued": 0, "sent": 0, "failed": 0, "devices": 0})
-			d["queued"] += cint(r.queued)
-			d["sent"] += cint(r.sent)
-			d["failed"] += cint(r.failed)
-			d["devices"] += 1
-		v = by_device.setdefault((r.user, r.device_id), {"user": r.user, "userName": get_fullname(r.user) if r.user else None,
-			"device": r.device_id, "queued": 0, "sent": 0, "failed": 0, "oldestQueuedMinutes": 0})
-		v["queued"] += cint(r.queued)
-		v["sent"] += cint(r.sent)
-		v["failed"] += cint(r.failed)
-		v["oldestQueuedMinutes"] = max(v["oldestQueuedMinutes"], cint(r.max_queue_age_minutes))
-	days_out = [{**d, "rate": rate(d["sent"], d["queued"])} for d in by_day.values()]
-	weeks_out = [{**d, "rate": rate(d["sent"], d["queued"])} for d in by_week.values()]
-	queued = sum(d["queued"] for d in days_out)
-	sent = sum(d["sent"] for d in days_out)
-	devices = [{**v, "rate": rate(v["sent"], v["queued"])} for v in by_device.values() if v["queued"]]
+	def step(prev, cur):
+		return cur if cur < prev else cur - prev   # a total that went down: the phone started again from zero
+
+	by_day, by_week, out_devices = {}, {}, []
+	waiting = failed_now = 0
+	for (user, device), series in by_dev.items():
+		pq = ps = 0
+		d = {"user": user, "userName": get_fullname(user) if user else None, "device": device, "queued": 0, "sent": 0,
+			"failed": 0, "oldestQueuedMinutes": 0}
+		last = None
+		for r in series:
+			dq, ds = step(pq, cint(r.queued)), step(ps, cint(r.sent))
+			pq, ps = cint(r.queued), cint(r.sent)
+			if getdate(r.day) < from_d:
+				continue
+			day = getdate(r.day)
+			week = str(frappe.utils.add_days(day, -day.weekday()))
+			for bucket, key in ((by_day, str(day)), (by_week, week)):
+				x = bucket.setdefault(key, {"day": key, "queued": 0, "sent": 0, "failed": 0, "devices": 0})
+				x["queued"] += dq
+				x["sent"] += ds
+				x["devices"] += 1
+			d["queued"] += dq
+			d["sent"] += ds
+			last = r
+		if last is not None:   # the newest row in the period says what is waiting or stuck on this phone now
+			d["failed"] = cint(last.failed)
+			d["oldestQueuedMinutes"] = cint(last.max_queue_age_minutes)
+			pend = _json_int(last.stats, "pending")
+			waiting += pend or 0
+			failed_now += d["failed"]
+			d["waiting"] = pend
+			out_devices.append(d)
+	for x in by_day.values():
+		x["rate"] = rate(x["sent"], x["queued"])
+	weeks_out = [{**x, "rate": rate(x["sent"], x["queued"])} for x in by_week.values()]
+	weeks_out.sort(key=lambda x: x["day"])
+	queued = sum(x["queued"] for x in by_day.values())
+	sent = sum(x["sent"] for x in by_day.values())
+	devices = [{**v, "rate": rate(v["sent"], v["queued"])} for v in out_devices if v["queued"]]
 	devices.sort(key=lambda v: (v["rate"], -v["queued"]))
 	total = rate(sent, queued)
 	return {"from": str(from_d), "to": str(to_d), "target": SYNC_TARGET, "queued": queued, "sent": sent,
-		"failed": sum(d["failed"] for d in days_out), "rate": total,
+		"failed": failed_now, "waiting": waiting, "rate": total,
 		"meetsTarget": (total >= SYNC_TARGET) if total is not None else None,
-		"days": days_out, "weeks": weeks_out, "belowTarget": [v for v in devices if v["rate"] < SYNC_TARGET][:50]}
+		"days": sorted(by_day.values(), key=lambda x: x["day"]), "weeks": weeks_out,
+		"belowTarget": [v for v in devices if v["rate"] < SYNC_TARGET][:50]}
 
 
 @frappe.whitelist()
 def get_sync_success(from_date=None, to_date=None, days=30):
-	"""sync_summary for admins (View Analytics). Assumes `queued` is what the phone queued that day and `sent` what
-	reached the server that day."""
+	"""sync_summary for admins (View Analytics): reports queued in the period (differences of the phones' running totals),
+	how many were sent, and the rate."""
 	from surveillance.capabilities import require_capability
 	require_capability("view_analytics")
 	to_d = getdate(to_date) if to_date else getdate(nowdate())

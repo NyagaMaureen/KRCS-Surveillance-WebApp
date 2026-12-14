@@ -410,10 +410,12 @@ def _sync(f):
 		d = None
 	if not d or not d["queued"]:
 		return {"card": _card("sync", "Offline reports synced", "—", "no phone has reported queued reports yet"), "detail": None}
-	note = f"{d['sent']:,} of {d['queued']:,} queued. Target {SYNC_TARGET}%" + ("" if d["meetsTarget"] else ": not met")
+	note = (f"{d['sent']:,} of {d['queued']:,} queued in this period were sent. Target {SYNC_TARGET}%"
+		+ ("" if d["meetsTarget"] else ": not met"))
 	weeks = [w for w in d["weeks"] if w["rate"] is not None]
 	return {"card": _card("sync", "Offline reports synced", f"{d['rate']}%", note),
 		"detail": {"target": SYNC_TARGET, "rate": d["rate"], "queued": d["queued"], "sent": d["sent"], "failed": d["failed"],
+			"waiting": d["waiting"],
 			"weekly": {"labels": [w["day"] for w in weeks], "data": [w["rate"] for w in weeks]},
 			"belowTarget": d["belowTarget"][:20]}}
 
