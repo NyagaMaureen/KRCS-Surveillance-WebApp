@@ -1480,6 +1480,7 @@ function hqQuery(f = {}) {
 }
 export async function getHqGlance(f) { return callMethod(`${HQ}get_glance?${hqQuery(f)}`) }
 export async function getHqSurveillance(f) { return callMethod(`${HQ}get_surveillance?${hqQuery(f)}`) }
+export async function getEventAssessment(id) { return callMethod(`/api/method/surveillance.assessment.get_event_assessment?event=${encodeURIComponent(id)}`) }
 export async function getHqCommunity(f) { return callMethod(`/api/method/surveillance.community_performance.get_community_performance?${hqQuery(f)}`) }
 export async function getHqPerformance(f) { return callMethod(`${HQ}get_performance?${hqQuery(f)}`) }
 export async function getHqStatus() { return callMethod(`${HQ}get_status`) }

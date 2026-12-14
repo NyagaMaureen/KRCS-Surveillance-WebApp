@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'rea
 import { Link, useParams, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, AlertTriangle, Check, Link2, ShieldAlert, Sparkles, X, ExternalLink,
-  Camera, Mic, FileText, Paperclip, Phone, Scissors, MapPin, Building2, ChevronDown, CheckCircle2, Info } from 'lucide-react'
+  Camera, Mic, FileText, Paperclip, Phone, Scissors, MapPin, Building2, ChevronDown, CheckCircle2, Info, TrendingUp } from 'lucide-react'
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -12,6 +12,7 @@ import ContextPanel, { Dot } from '../components/context/ContextPanel'
 import { RiskAssessment } from '../components/risk/RiskScore'
 import DiseaseInsight from '../components/risk/DiseaseInsight'
 import DiseaseChoices from '../components/risk/DiseaseChoices'
+import EventAssessment from '../components/risk/EventAssessment'
 import VoicePicked from '../components/report/VoicePicked'
 import { TILE_URL, TILE_ATTRIBUTION } from '../components/map/MapView'
 import {
@@ -2893,10 +2894,19 @@ function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
               ? `${event.reports} reports, first ${fmtDateTime(event.firstSeen)}, latest ${fmtDateTime(event.lastSeen)}`
               : `Reported ${fmtDateTime(event.firstSeen)}`}
           </p>
+          {event.linkedAlert && (
+            <p className="mt-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-white/60 bg-white/15 px-3 py-1.5 text-sm font-semibold text-white">
+              <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Unusual in the area: part of an Epi Trends alert, rise in {event.linkedAlert.place || event.subCounty}{event.linkedAlert.week ? `, ${event.linkedAlert.week}` : ''}</span>
+              <Link to={`/epi-trends/${event.linkedAlert.id}`} className={`underline hover:no-underline rounded ${FOCUS}`}>View alert</Link>
+            </p>
+          )}
         </div>
         <ContextChip ctx={ctx} open={ctxOpen} onToggle={() => setCtxOpen((v) => !v)} />
       </div>
       <div className="px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
+
+      {!isCha && <EventAssessment eventId={event.id} stamp={`${event.status}|${event.lastSeen}|${event.risk?.score}`} />}
 
       {ctxOpen && (
         <div className="mt-4">
@@ -2904,17 +2914,10 @@ function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
         </div>
       )}
 
-      {(event.dataWarning || event.linkedAlert || related.length > 0) && (
+      {(event.dataWarning || related.length > 0) && (
         <div className="mt-3 flex flex-col gap-1.5 text-sm text-gray-900">
           {event.dataWarning && (
             <p><AlertTriangle className="mr-1.5 inline w-4 h-4 -mt-0.5 text-amber-500" aria-hidden="true" />{event.dataWarning}</p>
-          )}
-          {event.linkedAlert && (
-            <p>Part of an Epi Trends alert:{' '}
-              <Link to={`/epi-trends/${event.linkedAlert.id}`} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>
-                rise in {event.linkedAlert.place || event.subCounty}{event.linkedAlert.week ? `, ${event.linkedAlert.week}` : ''}
-              </Link>
-            </p>
           )}
           {related.length > 0 && (
             <div>
