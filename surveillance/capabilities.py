@@ -269,7 +269,7 @@ MENU_LABELS = {
 	"view_sensitive_kb": ("KRCS Data Assistant", "See Sensitive Content"),
 	"kb_national_scope": ("KRCS Data Assistant", "National Scope"),
 	"kb_service": ("KRCS Data Assistant", "Service Access (chatbot)"),
-	**{k: ("Monitoring Reports", f"{t} ({c})") for k, c, t in MONITORING_REPORT_CAPS},
+	**{k: ("Monitoring Reports", t) for k, c, t in MONITORING_REPORT_CAPS},
 	"export_monitoring_reports": ("Monitoring Reports", "Export Monitoring Reports"),
 	"push_model_metrics": ("Monitoring Reports", "Send AI Model Measures"),
 	"view_data_quality": ("Data Quality", "View Data Quality"),
