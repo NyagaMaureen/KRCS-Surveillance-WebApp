@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, FileText, CheckCircle2, ArrowRightLeft, Clock, ClipboardList, Sparkles, Building2 } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
+import ZeroReportCard from '../components/report/ZeroReportCard'
 import { getChpDashboard } from '../api/frappe'
 import { dueText } from '../components/tasks/taskUi'
 import {
@@ -45,6 +46,8 @@ export default function ChpDashboard() {
       />
 
       {error && <p className="mb-4 text-sm text-red-700">{error}</p>}
+
+      <ZeroReportCard />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-1">
         {(data?.stats || [{ key: 'reports' }, { key: 'followups' }, { key: 'referrals' }, { key: 'onTime' }]).map((s) => (
