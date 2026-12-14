@@ -108,7 +108,7 @@ export default function FacilityReferrals() {
                 <thead>
                   <tr className="text-left text-xs text-gray-900 [&_th]:border-b-2 [&_th]:border-b-red-600 [&_th]:font-bold">
                     <th className="px-4 py-3">Referral</th><th className="px-4 py-3">Patient</th><th className="px-4 py-3">Suspected condition</th>
-                    <th className="px-4 py-3">Reason</th><th className="px-4 py-3">From</th><th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Additional information</th><th className="px-4 py-3">From</th><th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -193,7 +193,7 @@ function ReferralPanel({ open, onClose, onSaved, onError }) {
                 <Rows rows={[
                   ['People referred', people(ref.people)],
                   ['Patient', ref.patient],
-                  ['Reason', ref.reason],
+                  ['Additional information', ref.reason],
                   ['Outcome', ref.status !== 'Pending' ? ref.note : ''],
                 ]} />
               </section>

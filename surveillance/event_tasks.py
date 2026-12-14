@@ -423,8 +423,6 @@ def create_referral(facility, reason, case_report=None, age_group=None, sex=None
 	facility, reason = (facility or "").strip(), (reason or "").strip()
 	if not facility:
 		frappe.throw(_("Enter the health facility."))
-	if not reason:
-		frappe.throw(_("Say briefly why the person was referred."))
 	people = cint(people) if people not in (None, "") else None   # number of people referred (KRCS review, Nov 2026)
 	if people is not None and people < 1:
 		frappe.throw(_("Number of people referred must be at least 1."))
@@ -454,7 +452,7 @@ def create_referral(facility, reason, case_report=None, age_group=None, sex=None
 	}).insert(ignore_permissions=True)
 	if event:
 		_log(frappe.get_doc("Surveillance Event", event), "Referral recorded",
-			f"{get_fullname(user)} referred a person to {facility}: {reason}")
+			f"{get_fullname(user)} referred a person to {facility}" + (f": {reason}" if reason else ""))
 	return _shape(t)
 
 

@@ -133,7 +133,7 @@ function ReferralDetails({ row: r, onClose }) {
             <tbody>
               <Row label="Disease">{r.disease || '—'}</Row>
               <Row label="Facility">{r.facility || '—'}</Row>
-              <Row label="Why referred"><span className="whitespace-pre-wrap">{r.reason || r.instructions || '—'}</span></Row>
+              <Row label="Additional information"><span className="whitespace-pre-wrap">{r.reason || r.instructions || '—'}</span></Row>
               <Row label="Persons">{patients || '—'}</Row>
               <Row label="Place">{[r.area, r.subCountyName].filter(Boolean).join(', ') || '—'}</Row>
               <Row label="CHP">{r.assignedToName || '—'}{r.unit ? ` (${r.unit})` : ''}</Row>

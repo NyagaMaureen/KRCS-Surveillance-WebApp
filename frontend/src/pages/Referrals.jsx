@@ -13,11 +13,12 @@ import { patientLabel } from './ChpDashboard'
 const AGE_GROUPS = ['Under 1', '1-4 years', '5-14 years', '15+ years']
 
 export default function Referrals() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const fromReport = params.get('report') || ''   // arrived from Record Health Signal: open New referral for that report
   const focus = params.get('task')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(Boolean(fromReport))
   const [updating, setUpdating] = useState(focus)
   const [toast, setToast] = useState({ text: '', error: false })
 
@@ -58,7 +59,7 @@ export default function Referrals() {
                 <th className="px-4 py-3 w-10">#</th>
                 <th className="px-4 py-3">Referral</th>
                 <th className="px-4 py-3">Facility</th>
-                <th className="px-4 py-3">Why</th>
+                <th className="px-4 py-3">Additional information</th>
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Action</th>
@@ -107,7 +108,12 @@ export default function Referrals() {
         </div>
       )}
 
-      {adding && <NewReferral onClose={() => setAdding(false)} onSaved={() => { setAdding(false); flash('Referral recorded'); load() }} onError={(m) => flash(m, true)} />}
+      {adding && (
+        <NewReferral initialReport={fromReport}
+          onClose={() => { setAdding(false); if (fromReport) setParams({}, { replace: true }) }}
+          onSaved={() => { setAdding(false); if (fromReport) setParams({}, { replace: true }); flash('Referral recorded'); load() }}
+          onError={(m) => flash(m, true)} />
+      )}
       <Toast text={toast.text} error={toast.error} />
     </AppShell>
   )
@@ -173,9 +179,9 @@ function ReferralUpdate({ task, onCancel, onSaved, onError }) {
   )
 }
 
-function NewReferral({ onClose, onSaved, onError }) {
+function NewReferral({ initialReport = '', onClose, onSaved, onError }) {
   const [reports, setReports] = useState(null)
-  const [form, setForm] = useState({ caseReport: '', facility: '', people: '1', reason: '' })   // no names, ages or sex (KRCS review)
+  const [form, setForm] = useState({ caseReport: initialReport, facility: '', people: '1', reason: '' })   // no names, ages or sex (KRCS review)
   const [saving, setSaving] = useState(false)
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   useEffect(() => { getMyReferableReports().then(setReports).catch(() => setReports([])) }, [])
@@ -196,44 +202,51 @@ function NewReferral({ onClose, onSaved, onError }) {
       setSaving(false)
     }
   }
-  const ready = form.facility.trim() && form.reason.trim() && /^\d+$/.test(String(form.people).trim()) && Number(form.people) >= 1
+  const ready = form.facility.trim() && /^\d+$/.test(String(form.people).trim()) && Number(form.people) >= 1
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/30 p-0 sm:p-4" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="New referral" onClick={(e) => e.stopPropagation()}
-        className="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-          <h2 className="text-base font-semibold text-gray-900">New referral</h2>
+        className="bg-white w-full sm:max-w-4xl rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">New referral</h2>
+            <p className="text-sm text-gray-600 mt-0.5">Record people you sent to a health facility. Don't write names.</p>
+          </div>
           <button type="button" onClick={onClose} aria-label="Close" className={`text-gray-400 hover:text-gray-700 rounded ${FOCUS}`}><X className="w-5 h-5" /></button>
         </div>
-        <div className="px-5 py-4 flex flex-col gap-4">
-          <p className="text-sm text-gray-500">Record people you sent to a health facility. Don't write names.</p>
-          <label className="block">
-            <span className="block text-sm font-medium text-gray-800 mb-1">Which report is this about? <span className="font-normal text-gray-400">(optional)</span></span>
-            <select value={form.caseReport} onChange={(e) => set({ caseReport: e.target.value })} className={INPUT}>
-              <option value="">{reports === null ? 'Loading…' : 'Not linked to a report'}</option>
-              {(reports || []).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-            </select>
-          </label>
-          {/* the picked report's details, as on View report (no suspected disease for CHPs) - KRCS 19 Nov 2026 */}
-          <ReportFacts report={(reports || []).find((r) => r.id === form.caseReport)} />
-          {/* labels on one line so the two boxes line up (KRCS 18 Nov 2026) */}
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_190px] gap-4 items-start">
+        <div className="px-6 py-5 flex flex-col gap-6">
+          <section>
+            <h3 className="mb-3 border-b-2 border-red-600 pb-1 text-sm font-bold text-gray-900">Report</h3>
             <label className="block">
-              <span className="block text-sm font-medium text-gray-800 mb-1">Health facility</span>
-              <FacilityPick value={form.facility} onChange={(v) => set({ facility: v })} />
+              <span className="block text-sm font-bold text-gray-900 mb-1">Which report is this about? <span className="font-normal text-gray-500">(optional)</span></span>
+              <select value={form.caseReport} onChange={(e) => set({ caseReport: e.target.value })} className={INPUT}>
+                <option value="">{reports === null ? 'Loading…' : 'Not linked to a report'}</option>
+                {(reports || []).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+              </select>
             </label>
-            <label className="block">
-              <span className="block text-sm font-medium text-gray-800 mb-1 whitespace-nowrap">People referred</span>
-              <input type="number" min="1" step="1" inputMode="numeric" value={form.people} onChange={(e) => set({ people: e.target.value })} className={INPUT} />
+            {/* the picked report's details, as on View report (no suspected disease for CHPs) - KRCS 19 Nov 2026 */}
+            {form.caseReport && <div className="mt-3"><ReportFacts report={(reports || []).find((r) => r.id === form.caseReport)} /></div>}
+          </section>
+          <section>
+            <h3 className="mb-3 border-b-2 border-red-600 pb-1 text-sm font-bold text-gray-900">Referral</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_200px] gap-4 items-start">
+              <label className="block">
+                <span className="block text-sm font-bold text-gray-900 mb-1">Health facility</span>
+                <FacilityPick value={form.facility} onChange={(v) => set({ facility: v })} />
+              </label>
+              <label className="block">
+                <span className="block text-sm font-bold text-gray-900 mb-1 whitespace-nowrap">People referred</span>
+                <input type="number" min="1" step="1" inputMode="numeric" value={form.people} onChange={(e) => set({ people: e.target.value })} className={INPUT} />
+              </label>
+            </div>
+            <label className="block mt-4">
+              <span className="block text-sm font-bold text-gray-900 mb-1">Additional information <span className="font-normal text-gray-500">(optional)</span></span>
+              <textarea rows={3} value={form.reason} onChange={(e) => set({ reason: e.target.value })} className={TEXTAREA}
+                placeholder="Anything the facility should know, e.g. severe dehydration; sample collection" />
             </label>
-          </div>
-          <label className="block">
-            <span className="block text-sm font-medium text-gray-800 mb-1">Why was the person referred?</span>
-            <textarea rows={2} value={form.reason} onChange={(e) => set({ reason: e.target.value })} className={TEXTAREA}
-              placeholder="e.g. Severe dehydration from watery diarrhoea; sample collection" />
-          </label>
-          <div className="flex justify-end gap-2 pt-1">
+          </section>
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
             <button type="button" onClick={onClose} className={BTN_SECONDARY}>Cancel</button>
             <button type="button" onClick={save} disabled={!ready || saving} className={BTN_PRIMARY}>{saving ? 'Saving…' : 'Save referral'}</button>
           </div>

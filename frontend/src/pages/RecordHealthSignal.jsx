@@ -581,6 +581,14 @@ export default function RecordHealthSignal() {
                 )}
               </div>
             )}
+            {has('receive_tasks') && sent.name && (
+              <div className="rounded-xl border border-gray-200 p-4 mb-6">
+                <h4 className="text-sm font-semibold text-gray-900">Does anyone need to go to a health facility?</h4>
+                <p className="text-sm text-gray-600 mt-1">Record a referral for this report. Its details will already be filled in.</p>
+                <button type="button" onClick={() => navigate(`/referrals?report=${encodeURIComponent(sent.name)}`)}
+                  className="mt-3 border border-red-600 text-red-700 hover:bg-red-50 rounded-lg px-5 py-2.5 text-sm font-semibold">Refer this case now</button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-3">
               <button type="button" onClick={() => window.location.reload()} className="bg-red-600 hover:bg-red-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold">Record another report</button>
               <button type="button" onClick={() => navigate('/reports')} className="border border-gray-200 rounded-lg px-5 py-2.5 text-sm font-semibold hover:bg-gray-50">View my reports</button>
