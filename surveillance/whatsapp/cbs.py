@@ -62,7 +62,10 @@ def enabled():
 
 def writes_back(report):
 	"""Community reports go to CBS when the write-back is on. Staff reports never do."""
-	return bool(enabled()) and frappe.db.get_value("Case Report", report, "signal_type") == COMMUNITY_SIGNAL
+	row = frappe.db.get_value("Case Report", report, ["signal_type", "phone_number"], as_dict=True) or {}
+	# 1i: a CHA verifies each CBS signal by phone, so a report without a number (a WhatsApp username user who gave
+	# none) stays with the desk.
+	return bool(enabled()) and row.get("signal_type") == COMMUNITY_SIGNAL and bool(row.get("phone_number"))
 
 
 def session():

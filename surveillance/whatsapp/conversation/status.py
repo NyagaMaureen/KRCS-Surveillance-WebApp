@@ -1,6 +1,6 @@
 """Report status, recent reports and lookup by reference (own reports only)."""
 
-from surveillance.whatsapp.conversation.core import L, normalize_phone, show_date, t
+from surveillance.whatsapp.conversation.core import L, reporter_number, show_date, t
 
 
 def _region_of(r, regions):
@@ -22,8 +22,16 @@ def report_card(s, r, regions):
 	)
 
 
+def verified_number(s):
+	"""Reports are looked up by a number WhatsApp gave, never by one a username user typed (1j): anyone can type one."""
+	number, verified = reporter_number(s)
+	return number if verified else None
+
+
 def own_reports(s, ctx, limit):
-	return ctx.data.my_reports(user=s.staff.user if s.staff else None, phone=s.phone, limit=limit)
+	if not s.staff and not verified_number(s):
+		return []
+	return ctx.data.my_reports(user=s.staff.user if s.staff else None, phone=verified_number(s), limit=limit)
 
 
 def report_status(s, ctx):
@@ -52,7 +60,7 @@ def one_report(s, ctx, ref):
 	mine = r and (
 		r.get("reported_by") == s.staff.user
 		if s.staff
-		else r.get("phone_number") == f"+{normalize_phone(s.phone)}"
+		else bool(verified_number(s)) and r.get("phone_number") == f"+{verified_number(s)}"
 	)
 	if not mine:
 		return t(s)["refNotFound"](ref)

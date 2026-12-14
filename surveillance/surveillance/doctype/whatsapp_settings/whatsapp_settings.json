@@ -35,12 +35,15 @@
   "chatbot_token",
   "extraction_section",
   "extraction_url",
+  "place_names",
   "column_break_extraction",
   "extraction_token",
   "voice_section",
   "voice_transcription",
   "column_break_voice",
   "transcription_timeout",
+  "voice_incomplete_hours",
+  "incomplete_hours",
   "retention_section",
   "session_retention_days",
   "column_break_retention",
@@ -51,7 +54,12 @@
   "cbs_project",
   "column_break_cbs",
   "cbs_writeback_email",
-  "cbs_writeback_password"
+  "cbs_writeback_password",
+  "service_section",
+  "service_areas",
+  "privacy_policy_url",
+  "column_break_service",
+  "heads_up_after"
  ],
  "fields": [
   {
@@ -239,6 +247,12 @@
    "label": "Extraction URL"
   },
   {
+   "description": "Camps, settlements, landmarks and common misspellings, one per line: name = sub-county, e.g. Hagadera = Dadaab. Added to the built-in list; used to fill in the sub-county from a reporter's words (shown to them at review).",
+   "fieldname": "place_names",
+   "fieldtype": "Small Text",
+   "label": "Place Names"
+  },
+  {
    "fieldname": "column_break_extraction",
    "fieldtype": "Column Break"
   },
@@ -254,7 +268,7 @@
   },
   {
    "default": "0",
-   "description": "Community reports: read a voice note during the conversation and fill in the report from it, using the speech-to-text service in the site config (stt_url, stt_token), the same one that transcribes voice notes for officers. The language is detected (site config stt_mixed_language, default auto). Turn on only after its word error rate is 25% or better on real CHP voice notes (AI/ML spec 7.2).",
+   "description": "Read voice notes in the background and fill in the report from them (community and staff), and answer questions sent by voice. Uses the speech-to-text service in the site config (stt_url, stt_token), the same one that transcribes voice notes for officers; the language is detected (site config stt_mixed_language, default auto). Turn on only after its word error rate is 25% or better on real CHP voice notes (AI/ML spec 7.2).",
    "fieldname": "voice_transcription",
    "fieldtype": "Check",
    "label": "Transcribe Voice Notes"
@@ -265,10 +279,27 @@
   },
   {
    "default": "45",
-   "description": "Seconds. After this the reporter is asked to type instead.",
+   "description": "No longer used: voice notes are read in the background, for up to 15 minutes.",
    "fieldname": "transcription_timeout",
    "fieldtype": "Int",
-   "label": "Transcription Timeout"
+   "label": "Transcription Timeout",
+   "hidden": 1
+  },
+  {
+   "default": "0",
+   "description": "Hours. A report whose follow-up questions after a voice note go unanswered this long is sent to the desk as incomplete, with the voice note attached. 0 leaves it waiting for the reporter (KRCS to decide).",
+   "fieldname": "voice_incomplete_hours",
+   "fieldtype": "Int",
+   "label": "Voice Incomplete After",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Hours. A typed report left part-way this long (the reporter stopped answering) is sent to the Review Queue as incomplete. 0 leaves it waiting for the reporter (KRCS to decide).",
+   "fieldname": "incomplete_hours",
+   "fieldtype": "Int",
+   "label": "Typed Report Incomplete After",
+   "non_negative": 1
   },
   {
    "fieldname": "retention_section",
@@ -332,12 +363,41 @@
    "fieldname": "cbs_writeback_password",
    "fieldtype": "Password",
    "label": "CBS Account Password"
+  },
+  {
+   "fieldname": "service_section",
+   "fieldtype": "Section Break",
+   "label": "Service Area and Safeguards"
+  },
+  {
+   "fieldname": "service_areas",
+   "fieldtype": "Small Text",
+   "label": "Community Service Areas",
+   "description": "6e: sub-counties community reports are taken from, one per line (e.g. Dadaab, Kalobeyei). Empty: everywhere. Staff keep their assigned areas."
+  },
+  {
+   "fieldname": "privacy_policy_url",
+   "fieldtype": "Data",
+   "label": "Privacy Policy URL",
+   "options": "URL",
+   "description": "6h: shown in the privacy notice and the reply to PRIVACY. Empty: left out."
+  },
+  {
+   "fieldname": "column_break_service",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "heads_up_after",
+   "fieldtype": "Int",
+   "label": "Heads-up After (messages an hour)",
+   "default": "100",
+   "description": "5a: the desk is emailed once an hour when one community number or WhatsApp ID sends more than this. Nothing is blocked automatically. 0 turns it off."
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-20 10:00:00.000000",
+ "modified": "2026-12-10 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Surveillance",
  "name": "WhatsApp Settings",
