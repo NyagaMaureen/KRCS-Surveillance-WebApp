@@ -1,0 +1,24 @@
+{
+ "doctype": "DocType",
+ "name": "CBS Reporting Week",
+ "module": "Surveillance",
+ "engine": "InnoDB",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "creation": "2026-12-14 16:00:00.000000",
+ "modified": "2026-12-14 16:00:00.000000",
+ "fields": [
+  {"fieldname": "week_start", "fieldtype": "Date", "label": "Week starting (Monday)", "reqd": 1, "unique": 1, "in_list_view": 1},
+  {"fieldname": "ussd_reporters", "fieldtype": "Int", "label": "USSD reporters (CBS)", "in_list_view": 1},
+  {"fieldname": "stats_pulled", "fieldtype": "Check", "label": "Zero-report numbers pulled", "default": "0"},
+  {"fieldname": "zero_reports", "fieldtype": "Int", "label": "Zero reports (CBS)"},
+  {"fieldname": "compliance_rate", "fieldtype": "Float", "label": "Compliance rate (CBS, %)"},
+  {"fieldname": "updated_on", "fieldtype": "Datetime", "label": "Pulled on"}
+ ],
+ "field_order": ["week_start", "ussd_reporters", "stats_pulled", "zero_reports", "compliance_rate", "updated_on"],
+ "links": [],
+ "states": [],
+ "permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}],
+ "autoname": "field:week_start",
+ "track_changes": 0
+}

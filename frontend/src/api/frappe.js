@@ -473,6 +473,12 @@ export async function getUsersOtherSubCounties() {   // {user: [Sub County id]}:
   return (await callMethod('/api/method/surveillance.user_scope.get_users_other_sub_counties')) || {}
 }
 
+export async function getZeroReportStatus() {   // {week, reported, by, channel}: this worker, this week
+  return callMethod('/api/method/surveillance.zero_reports.my_zero_report_status')
+}
+export async function submitZeroReport(channel = 'Web') {
+  return callMethodPost('/api/method/surveillance.zero_reports.submit_zero_report', { channel })
+}
 export async function getCommunityAccount() {   // {account}: reports sent by it are from community members (WhatsApp)
   return callMethod('/api/method/surveillance.reports.get_community_account')
 }

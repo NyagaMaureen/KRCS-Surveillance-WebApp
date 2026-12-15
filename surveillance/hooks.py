@@ -230,6 +230,7 @@ scheduler_events = {
 	"cron": {
 		"*/5 * * * *": ["surveillance.whatsapp.cbs.retry_due"],
 		"*/15 * * * *": ["surveillance.whatsapp.jobs.voice_incomplete_due", "surveillance.whatsapp.jobs.typed_incomplete_due"],
+            "0 8 * * 5": ["surveillance.zero_reports.remind_silent"],
 	},
 }
 # scheduler_events = {

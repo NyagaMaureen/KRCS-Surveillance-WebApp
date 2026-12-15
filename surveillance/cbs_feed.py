@@ -125,6 +125,7 @@ def sync():
 	stats = defaultdict(int)
 	unmapped = defaultdict(int)
 	signals = []
+	ussd_by_week = defaultdict(set)   # week -> CBS reporter ids who used USSD; only the count is saved (KRCS 14 Dec 2026)
 	signal_since = datetime.now().date() - timedelta(days=SIGNAL_DAYS)
 
 	for rep in client.paged(f"{client.base}/api/reports/{client.project_id}", "reports"):
@@ -132,6 +133,12 @@ def sync():
 		if rep.get("isTest"):
 			stats["test"] += 1
 			continue
+		if rep.get("source") == "ussd" and rep.get("date") and not rep.get("isTest"):
+			p = rep.get("personnel")
+			pid = _id(p) if not isinstance(p, dict) or p.get("_id") else _id(p.get("user"))
+			if pid:
+				d0 = datetime.fromisoformat(str(rep["date"]).replace("Z", "+00:00")).date()
+				ussd_by_week[d0 - timedelta(days=d0.weekday())].add(str(pid))
 		if "dismiss" in str(rep.get("status", "")).lower():
 			stats["dismissed"] += 1
 			continue
@@ -169,6 +176,10 @@ def sync():
 		for (k, c, sc, w), t in totals.items()]
 	saved = replace_source("CBS", rows)
 	n_signals = sync_cbs_signals(signals)
+	try:
+		save_zero_stats(client, ussd_by_week)
+	except Exception:   # the reporting numbers must never stop the feed
+		frappe.log_error(title="CBS zero-report numbers failed", message=frappe.get_traceback())
 
 	weeks = sorted({r["week_start"] for r in rows})
 	summary = (f"CBS sync: {stats['read']} reports read, {stats['counted']} counted, "
@@ -182,6 +193,14 @@ def sync():
 		print("Events not mapped (add to diseases.py / Alert Threshold Config if needed):",
 			dict(sorted(unmapped.items(), key=lambda x: -x[1])))
 	return saved
+
+
+def save_zero_stats(client, ussd_by_week):
+	"""Numbers only: USSD reporters per week, counted from the reports. The CBS dashboard stats have no zero-report numbers.
+	Nobody's name or phone is saved."""
+	from surveillance.zero_reports import save_cbs_week
+	for week, ids in ussd_by_week.items():
+		save_cbs_week(week, ussd_reporters=len(ids))
 
 
 def hourly():

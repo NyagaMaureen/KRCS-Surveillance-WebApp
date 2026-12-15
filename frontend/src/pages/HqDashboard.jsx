@@ -49,7 +49,7 @@ const CARD_ICONS = {
   signals: Radio, closed: CheckCheck, escalated: ArrowUpRight, pending: Hourglass, channels: Wifi,
   submitted: Radio, investigating: Search, followups: Footprints, referrals: ArrowRightLeft, responses: ListChecks,
   true: CheckCheck, false: RotateCcw, accuracy: Percent, verified24: Clock, confirm: ShieldCheck, investigation: Search,
-  users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent, sync: RefreshCw, wa_community: MessageCircle,
+  users: Users, chps: UserRound, chas: UserCheck, whatsapp: MessageCircle, mobile: Smartphone, questions: Bot, answer_rate: Percent, sync: RefreshCw, wa_community: MessageCircle, reported_week: UserCheck, chu_week: Users, ussd_week: Smartphone,
 }
 
 const tick = { color: '#111827', font: { family: CHART_FONT.family, size: 11 } }
@@ -600,6 +600,25 @@ function CommunityTab({ filters, stamp }) {
             ] }} options={{ ...barOpts(false), scales: { x: { stacked: true, grid: { display: false }, ticks: tick }, y: { stacked: true, beginAtZero: true, grid, ticks: { ...tick, precision: 0 } } }, plugins: { legend: legendBottom, tooltip } }} />
           ) : <Empty />}
         </Panel>
+        {data.zeroReporting?.unitList && (
+          <Panel title="Community health units that reported" icon={Users} className="xl:col-span-2" height="h-auto"
+            note="Case reports and zero reports sent by the CHPs and CHVs of each unit in this period">
+            {data.zeroReporting.unitList.length ? (
+              <div className="max-h-96 overflow-auto">
+                <table className="w-full text-left text-sm text-gray-900">
+                  <thead><tr className="border-b border-gray-200 text-xs uppercase"><th className="py-2 pr-4">Community health unit</th><th className="py-2 pr-4">Sub-county</th><th className="py-2 pr-4">Case reports</th><th className="py-2">Zero reports</th></tr></thead>
+                  <tbody>
+                    {data.zeroReporting.unitList.map((u) => (
+                      <tr key={`${u.unit}-${u.subCounty}`} className="border-b border-gray-100">
+                        <td className="py-2 pr-4 font-bold">{u.unit}</td><td className="py-2 pr-4">{u.subCounty || '—'}</td><td className="py-2 pr-4">{u.reports}</td><td className="py-2">{u.zeroReports}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="py-6 text-sm text-gray-900">No community health unit has reported in this period.</p>}
+          </Panel>
+        )}
         <Panel title="Action taken" icon={Footprints} height="h-auto">
           <ul className="divide-y divide-gray-100 text-sm text-gray-900">
             {data.actions.map((a) => (
@@ -627,10 +646,40 @@ function CommunityTab({ filters, stamp }) {
             </div>
           ) : <Empty />}
         </Panel>
-        <Panel title="Not measured yet" icon={Hourglass} note="These need data the system does not hold yet" className="xl:col-span-2" height="h-auto">
+        {data.zeroReporting && (
+          <>
+            <Panel title="Reporting completeness" icon={UserCheck} note="Each bar is the share of CHPs and CHVs who sent a case report or a zero report that week (app, WhatsApp and web)">
+              {data.zeroReporting.weekly.labels.length ? (
+                <Bar data={{ labels: data.zeroReporting.weekly.labels, datasets: [{ label: 'Reported', data: data.zeroReporting.weekly.percent.map((v) => v ?? 0), backgroundColor: NAVY, borderRadius: 3, maxBarThickness: 36 }] }}
+                  options={(() => { const o = barOpts(false); o.scales.y = { ...o.scales.y, max: 100, ticks: { ...o.scales.y.ticks, callback: (v) => `${v}%` } }; o.plugins = { ...o.plugins, tooltip: { ...tooltip, callbacks: { label: (i) => `${i.parsed.y}% (${data.zeroReporting.weekly.reported[i.dataIndex]} of ${data.zeroReporting.total})` } } }; return o })()} />
+              ) : <Empty />}
+            </Panel>
+            <Panel title={`Not reported, week of ${data.zeroReporting.weekLabel}`} icon={Hourglass} height="h-auto"
+              note="CHPs and CHVs with no case report and no zero report this week.">
+              {data.zeroReporting.silent.length ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm text-gray-900">
+                    <thead><tr className="border-b border-gray-200 text-xs uppercase"><th className="py-2 pr-4">Name</th><th className="py-2 pr-4">Area</th><th className="py-2">Phone</th></tr></thead>
+                    <tbody>
+                      {data.zeroReporting.silent.map((s) => (
+                        <tr key={s.user} className="border-b border-gray-100">
+                          <td className="py-2 pr-4 font-bold">{s.name}</td><td className="py-2 pr-4">{s.area || '—'}</td><td className="py-2">{s.phone || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p className="py-6 text-sm text-gray-900">Everyone in this view has reported this week.</p>}
+            </Panel>
+          </>
+        )}
+        <Panel title="More measures" icon={ListChecks} note="Figures that used to be cards" className="xl:col-span-2" height="h-auto">
           <ul className="divide-y divide-gray-100 text-sm text-gray-900">
-            {data.notYet.map((n) => (
-              <li key={n.label} className="py-3"><span className="font-bold">{n.label}</span><br /><span className="text-xs">{n.why}</span></li>
+            {(data.details || []).map((d) => (
+              <li key={d.label} className="flex items-center justify-between gap-4 py-3">
+                <span><span className="font-bold">{d.label}</span><br /><span className="text-xs">{d.note}</span></span>
+                <span className="text-xl font-bold">{d.value}</span>
+              </li>
             ))}
           </ul>
         </Panel>
@@ -673,30 +722,6 @@ function PerformanceTab({ filters, stamp }) {
           {data.dataQuality ? <HBar series={data.dataQuality} color={NAVY} label="Issues" /> : <Empty>You do not have access to Data Quality.</Empty>}
         </Panel>
         <Panel title="Signals submitted by hour of day" icon={Clock}><VBar series={data.hours} color={NAVY} /></Panel>
-        <Panel title="Offline reports synced, by week" icon={RefreshCw}
-          note={data.sync ? `Reports phones queued that reached the server. Target ${data.sync.target}%` : 'Reports phones queued that reached the server'}>
-          {data.sync ? <SyncBars sync={data.sync} /> : <Empty>No phone has reported queued reports yet.</Empty>}
-        </Panel>
-        <Panel title="Phones below the sync target" icon={Smartphone} height={null}
-          note="Phones where fewer than the target share of queued reports reached the server">
-          {data.sync?.belowTarget?.length ? (
-            <div className="max-h-72 overflow-auto">
-              <table className="red-head w-full border-collapse text-sm">
-                <thead><tr className="text-left text-xs"><th className="px-3 py-2">User</th><th className="px-3 py-2">Queued</th><th className="px-3 py-2">Sent</th><th className="px-3 py-2">Synced</th></tr></thead>
-                <tbody>
-                  {data.sync.belowTarget.map((d) => (
-                    <tr key={`${d.user}-${d.device}`}>
-                      <td className="px-3 py-2 font-medium text-gray-900">{d.userName || d.user || 'Unknown'}</td>
-                      <td className="px-3 py-2 text-gray-900">{d.queued}</td>
-                      <td className="px-3 py-2 text-gray-900">{d.sent}</td>
-                      <td className="px-3 py-2 font-semibold text-gray-900">{d.rate}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <p className="py-8 text-center text-sm text-gray-900">{data.sync ? 'Every phone is at or above the target.' : 'No phone has reported queued reports yet.'}</p>}
-        </Panel>
         {/* the Monitoring Reports R38 measures for the same period and area; how each is obtained is in that report */}
         <Panel title="AI performance" icon={Sparkles} note="Each AI part against its target" height={null}>
           <TargetLine measures={data.aiMeasures || []} className="mb-3" />
@@ -726,6 +751,30 @@ function PerformanceTab({ filters, stamp }) {
               </table>
             </div>
           ) : <p className="py-8 text-center text-sm text-gray-900">No MOH 505 reporting files uploaded yet.</p>}
+        </Panel>
+        <Panel title="Offline reports synced, by week" icon={RefreshCw} height={data.sync ? undefined : 'h-auto'}
+          note={data.sync ? `Reports phones queued that reached the server. Target ${data.sync.target}%` : 'Reports phones queued that reached the server'}>
+          {data.sync ? <SyncBars sync={data.sync} /> : <p className="py-6 text-center text-sm text-gray-900">No phone has reported queued reports yet.</p>}
+        </Panel>
+        <Panel title="Phones below the sync target" icon={Smartphone} height={null}
+          note="Phones where fewer than the target share of queued reports reached the server">
+          {data.sync?.belowTarget?.length ? (
+            <div className="max-h-72 overflow-auto">
+              <table className="red-head w-full border-collapse text-sm">
+                <thead><tr className="text-left text-xs"><th className="px-3 py-2">User</th><th className="px-3 py-2">Queued</th><th className="px-3 py-2">Sent</th><th className="px-3 py-2">Synced</th></tr></thead>
+                <tbody>
+                  {data.sync.belowTarget.map((d) => (
+                    <tr key={`${d.user}-${d.device}`}>
+                      <td className="px-3 py-2 font-medium text-gray-900">{d.userName || d.user || 'Unknown'}</td>
+                      <td className="px-3 py-2 text-gray-900">{d.queued}</td>
+                      <td className="px-3 py-2 text-gray-900">{d.sent}</td>
+                      <td className="px-3 py-2 font-semibold text-gray-900">{d.rate}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="py-6 text-center text-sm text-gray-900">{data.sync ? 'Every phone is at or above the target.' : 'No phone has reported queued reports yet.'}</p>}
         </Panel>
       </div>
     </>

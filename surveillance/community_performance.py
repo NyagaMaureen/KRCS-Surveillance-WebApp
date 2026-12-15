@@ -174,6 +174,8 @@ def compute(f):
 		reporters = set(frappe.get_all("Case Report", filters={"creation": ["between", [f.start, f.end]], "reported_by": ["in", chps],
 			"signal_type": "Community Signal"}, pluck="reported_by"))
 	reporters_pct = _pct(len(reporters), len(chps))
+	from surveillance import zero_reports
+	zr = zero_reports.reporting(f, chps)   # case or zero reports on our channels, plus the CBS (USSD) numbers
 
 	# ---- who detected first, community or facility (all signals of those events) ----
 	first = {}
@@ -219,17 +221,31 @@ def compute(f):
 	wa_note = (f"{_pct(n_wa_community, n_wa)}% of {n_wa} WhatsApp reports" if n_wa else "No WhatsApp reports in this period") \
 		if account else "Set the Community Reporter Account in WhatsApp Settings"
 
+	# eight headline cards; the rest are listed in "More measures" lower on the page (KRCS 15 Dec 2026)
 	cards = [
 		hq._card("signals", "Community signals", n_total, "Reports, not cases"),
 		hq._card("wa_community", "WhatsApp reports from community members", n_wa_community, wa_note),
-		hq._card("true", "True signals", n_true, "Verified, not discarded"),
-		hq._card("false", "False signals", n_false, "Discarded at verification"),
-		hq._card("accuracy", "Accuracy", f"{accuracy}%" if accuracy is not None else "—", f"{n_true + n_false} reviewed. Target {TARGET_PCT}%"),
+		hq._card("accuracy", "Accuracy", f"{accuracy}%" if accuracy is not None else "—", f"{n_true} true, {n_false} false. Target {TARGET_PCT}%"),
 		hq._card("verified24", "Verified in 24 hours", f"{verified_24}%" if verified_24 is not None else "—", f"Target {TARGET_PCT}%"),
 		hq._card("confirm", "Confirmation rate", f"{confirm_rate}%" if confirm_rate is not None else "—", f"{n_confirmed} of {n_true} true signals"),
 		hq._card("investigation", "Investigation completion", f"{investigation}%" if investigation is not None else "—", f"{len(decided)} of {len(past)} events decided"),
-		hq._card("chps", "CHPs and CHVs who sent signals", f"{len(reporters)} of {len(chps)}", "Zero reports not counted yet"),
 	]
+	details = [
+		{"label": "True signals", "value": n_true, "note": "Verified, not discarded"},
+		{"label": "False signals", "value": n_false, "note": "Discarded at verification"},
+		{"label": "CHPs and CHVs who sent a case signal", "value": f"{len(reporters)} of {len(chps)}", "note": "In this period, case signals only"},
+	]
+	if zr:
+		cards.append(hq._card("reported_week", "CHPs and CHVs reported this week", f"{zr['reported']} of {zr['total']}",
+			f"Case or zero report, week of {zr['weekLabel']}"))
+		if zr["units"]:
+			cards.append(hq._card("chu_week", "Units reporting this week", f"{zr['units']['reporting']} of {zr['units']['total']}",
+				"Community health units with a reporting worker"))
+		cbs = zr["cbs"]
+		details.append({"label": "USSD reporters (CBS)", "value": cbs["ussdReporters"] if cbs and cbs["ussdReporters"] is not None else "—",
+			"note": f"Counted from CBS reports, week of {zr['weekLabel']}" if cbs else "Not pulled from CBS yet"})
+	else:
+		cards.append(hq._card("chps", "CHPs and CHVs who sent signals", f"{len(reporters)} of {len(chps)}", "Case signals only"))
 	return {
 		"waCommunity": {"count": n_wa_community, "whatsapp": n_wa},
 		"cards": cards,
@@ -251,9 +267,6 @@ def compute(f):
 			{"label": "Follow-up completion", "value": f"{follow}%" if follow is not None else "—", "note": f"{n_fol} follow-up tasks"},
 		],
 		"reportingCoverage": {"reporters": len(reporters), "chps": len(chps), "percent": reporters_pct},
-		"notYet": [
-			{"label": "Reporting completeness and active CHV coverage", "why": "Needs weekly zero reporting, so a quiet CHV can be told from a silent one."},
-			{"label": "Villages or community health units reporting", "why": "Needs zero reporting and the list of units each CHV covers."},
-			{"label": "Reporting errors", "why": "Malformed USSD and WhatsApp messages are not logged as errors yet."},
-		],
+		"zeroReporting": zr,
+		"details": details,
 	}

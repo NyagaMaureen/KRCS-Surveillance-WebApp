@@ -1043,6 +1043,15 @@ def _r41(f):
 	from surveillance import community_performance as cp
 	d = cp.compute(f)
 	aw, tw, ch = d["accuracyWeekly"], d["timelinessWeekly"], d["channels"]
+	zr = d.get("zeroReporting") or {}
+	extra = []
+	if zr.get("weekly", {}).get("labels"):
+		extra.append(_chart("reporting_week", "CHPs and CHVs who reported each week (%)", "bar", zr["weekly"]["labels"],
+			[{"label": "Reported (case or zero report)", "data": [v or 0 for v in zr["weekly"]["percent"]]}]))
+	if zr.get("unitList"):
+		top = zr["unitList"][:15]
+		extra.append(_chart("units", "Case reports by community health unit", "hbar", [u["unit"] for u in top],
+			[{"label": "Case reports", "data": [u["reports"] for u in top]}], "The 15 busiest units; zero reports are on the dashboard"))
 	return {
 		"cards": [_card(c["key"], c["label"], c["value"], c["note"]) for c in d["cards"]],
 		"charts": [
@@ -1051,11 +1060,12 @@ def _r41(f):
 			_chart("timely_week", "Events with verification started within 24 hours (%)", "line", tw["labels"],
 				[{"label": "Started within 24 hours", "data": [v or 0 for v in tw["percent"]]}], f"Target {tw['target']}%"),
 			_chart("channels", "Community signals by channel", "hbar", ch["labels"], [{"label": "Signals", "data": ch["data"]}]),
-		],
+		] + extra,
 		"columns": [("area", "Sub-county"), ("signals", "Community signals"), ("true", "True"), ("false", "False"),
 			("pending", "Pending"), ("accuracy", "Accuracy %")],
 		"rows": [{**a, "accuracy": "" if a["accuracy"] is None else a["accuracy"]} for a in d["byArea"]],
-		"notes": [],
+		"notes": [f"{x['label']}: {x['value']}. {x['note']}" for x in d.get("details", [])]
+			+ ([f"Not reported this week ({zr['weekLabel']}): {len(zr['silent'])} CHPs and CHVs"] if zr else []),
 	}
 
 

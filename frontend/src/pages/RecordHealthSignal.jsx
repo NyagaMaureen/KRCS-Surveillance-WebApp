@@ -6,6 +6,7 @@ import { useCapabilities } from '../context/CapabilitiesContext'
 import SymptomPicker from '../components/report/SymptomPicker'
 import PhotoField, { ImageModal, UploadStatus } from '../components/report/PhotoField'
 import VoiceField from '../components/report/VoiceField'
+import ZeroReportCard from '../components/report/ZeroReportCard'
 import ConsentQuestion, { consentOk, consentFields } from '../components/report/ConsentQuestion'
 import { getList, createReport, getMyProfile, getLoggedInUserPhone, getSubCounties, uploadFile, uploadFileWithProgress, previewDiseases, getModelHint, getReporterAdvice } from '../api/frappe'
 import { CATEGORIES, AGE_GROUPS, ANIMAL_EXPOSURE_OPTIONS } from '../data/formOptions'
@@ -541,6 +542,7 @@ export default function RecordHealthSignal() {
       <div className="w-full">
         <h2 className="text-xl font-bold text-brand-navy">Record Health Signal</h2>
         <p className="text-sm text-gray-400 mb-8">Quick community or facility health surveillance signal recording</p>
+        <ZeroReportCard />
 
         {sent ? (
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 w-full">
