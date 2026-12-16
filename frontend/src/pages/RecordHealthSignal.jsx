@@ -700,8 +700,8 @@ export default function RecordHealthSignal() {
               </div>
               )}
               <div className="mb-4">
-                <Field id="location_name" label="Location / village / block name" hint="Optional, but helps the team find the place." error={shown('location_name')}>
-                  <input value={form.location_name} onChange={(e) => updateForm({ location_name: e.target.value })} onBlur={() => touch('location_name')} className={inputCls(shown('location_name'))} placeholder="e.g. Ifo camp, Block C4, near the water point" />
+                <Field id="location_name" label="Location / village / block / household name" hint="Optional, but helps the team find the place." error={shown('location_name')}>
+                  <input value={form.location_name} onChange={(e) => updateForm({ location_name: e.target.value })} onBlur={() => touch('location_name')} className={inputCls(shown('location_name'))} placeholder="e.g. Ifo camp, Block C4, Household 12, near the water point" />
                 </Field>
               </div>
 
