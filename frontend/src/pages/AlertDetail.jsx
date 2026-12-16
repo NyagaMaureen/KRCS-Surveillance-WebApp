@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, ArrowRight, Search, TrendingUp, XCircle, X } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import ContextPanel from '../components/context/ContextPanel'
+import { Triangulation } from '../components/epi/DiseaseContext'
 import { getAlertSignal, getEpiTrends, addAlertNote, investigateAlert, reviewAlert, reopenAlert } from '../api/frappe'
 import { useCapabilities } from '../context/CapabilitiesContext'
 import { FOCUS, RISE, SEVERITY, weekLabel, weekRange, fmtNum, usualFor, combine, DiseaseChart } from '../components/epi/TrendChart'
@@ -334,7 +335,8 @@ export default function AlertDetail() {
 
           {/* context and the rise's notes and history, side by side on wide screens */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <ContextPanel subCounty={alert.subCounty} county={alert.county} people={alert.affected} disease={alert.disease} />
+            <ContextPanel subCounty={alert.subCounty} county={alert.county} people={alert.affected} disease={alert.disease} compact
+              before={item ? <Triangulation item={item} emrConnected={trend?.emrConnected} /> : null} />
 
             <Section title="Notes and history">
               <div className="mb-3 flex gap-2">

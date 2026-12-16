@@ -521,6 +521,8 @@ def set_role_capability(role, capability, enabled):
 # ---------- setup ----------
 
 def after_migrate():
+	from surveillance import context_holidays
+	context_holidays.seed()
 	for role, keys in DEFAULT_ROLE_CAPABILITIES.items():
 		if not frappe.db.exists("Role", role) or frappe.db.exists(ROLE_CAPABILITY, {"role": role}):
 			continue

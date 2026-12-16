@@ -53,7 +53,7 @@ export const fmtNum = (n) => (n == null ? '—' : Number(n).toLocaleString('en-G
 
 const pageFont = () => (typeof document !== 'undefined' && getComputedStyle(document.body).fontFamily) || 'Inter, system-ui, sans-serif'
 
-export function Legend({ keys, labels, showUnconfirmed, withUnconfirmed }) {
+export function Legend({ keys, labels, showUnconfirmed, withUnconfirmed, holiday = false, inProgress = false }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-gray-600">
       {keys.map((k) => (
@@ -72,6 +72,16 @@ export function Legend({ keys, labels, showUnconfirmed, withUnconfirmed }) {
       <span className="inline-flex items-center gap-1.5">
         <span style={{ color: RISE }} aria-hidden="true">▲</span>Unusual rise
       </span>
+      {holiday && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded-sm" style={{ background: 'rgba(42, 120, 214, 0.18)' }} aria-hidden="true" />Holiday
+        </span>
+      )}
+      {inProgress && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded-sm border border-dashed border-gray-400" style={{ background: 'rgba(0, 0, 0, 0.05)' }} aria-hidden="true" />Week in progress
+        </span>
+      )}
     </div>
   )
 }
@@ -92,6 +102,50 @@ const bandPlugin = {
     })
     ctx.restore()
   },
+}
+
+// holidays (soft blue, named at the top) and the current week, which is still filling up (grey, dashed)
+const weekMarksPlugin = {
+  id: 'weekMarks',
+  beforeDatasetsDraw(chart, _args, opts) {
+    const holidays = opts?.holidays || []
+    const inProgress = opts?.inProgress ?? -1
+    if (!holidays.some((h) => h?.length) && inProgress < 0) return
+    const { ctx, chartArea, scales } = chart
+    const step = scales.x.getPixelForValue(1) - scales.x.getPixelForValue(0) || chartArea.width
+    ctx.save()
+    holidays.forEach((names, i) => {
+      if (!names?.length) return
+      const x = scales.x.getPixelForValue(i)
+      ctx.fillStyle = 'rgba(42, 120, 214, 0.10)'
+      ctx.fillRect(x - step / 2, chartArea.top, step, chartArea.bottom - chartArea.top)
+      if (!holidays[i - 1]?.length) {   // name it once, at the start of the band
+        ctx.fillStyle = '#2a5fa8'
+        ctx.font = `600 10.5px ${opts.font}`
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'top'
+        const label = names.join(', ')
+        ctx.fillText(label.length > 18 ? `${label.slice(0, 17)}…` : label, x - step / 2 + 3, chartArea.top + 2)
+      }
+    })
+    if (inProgress >= 0) {
+      const x = scales.x.getPixelForValue(inProgress)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.045)'
+      ctx.fillRect(x - step / 2, chartArea.top, step, chartArea.bottom - chartArea.top)
+      ctx.strokeStyle = '#a8a69e'
+      ctx.setLineDash([4, 3])
+      ctx.strokeRect(x - step / 2, chartArea.top, step, chartArea.bottom - chartArea.top)
+    }
+    ctx.restore()
+  },
+}
+
+// the names of the holidays that touch each week: [[names], ...] in the same order as the weeks
+export function holidayWeeks(weeks, holidays = []) {
+  return weeks.map((w) => {
+    const a = new Date(`${w}T00:00:00`).getTime(), b = a + 6 * 86400000
+    return [...new Set((holidays || []).filter((h) => new Date(`${h.start}T00:00:00`).getTime() <= b && new Date(`${h.end}T00:00:00`).getTime() >= a).map((h) => h.name))]
+  })
 }
 
 // usual line to show: with unconfirmed reports included, compare against the usual level of all reports
@@ -129,7 +183,7 @@ const smallBarPlugin = {
   },
 }
 
-export function TrendChart({ panel, keys, labels, weeks, showUnconfirmed, withUnconfirmed, height = 'h-56', onOpenRise, band = [], ariaLabel }) {
+export function TrendChart({ panel, keys, labels, weeks, showUnconfirmed, withUnconfirmed, height = 'h-56', onOpenRise, band = [], ariaLabel, holidays = [], inProgress = -1 }) {
   const unc = withUnconfirmed && showUnconfirmed ? panel.unconfirmed || [] : []
   const used = keys.filter((k) => panel.bySource[k])
   const totals = weeks.map((_, i) => used.reduce((n, k) => n + (panel.bySource[k][i] || 0), 0) + (unc[i] || 0))
@@ -181,6 +235,7 @@ export function TrendChart({ panel, keys, labels, weeks, showUnconfirmed, withUn
     },
     plugins: {
       riseBand: { weeks: band },
+      weekMarks: { holidays, inProgress, font },
       smallBars: { totals, max, font },
       legend: { display: false },
       tooltip: {
@@ -210,6 +265,8 @@ export function TrendChart({ panel, keys, labels, weeks, showUnconfirmed, withUn
               where.slice(0, 6).forEach((p) => lines.push(`  ${p.name}: ${fmtNum(p.n)}${unc.length && p.unconfirmed ? ` (${fmtNum(p.unconfirmed)} unconfirmed)` : ''}`))
               if (where.length > 6) lines.push(`  and ${where.length - 6} more`)
             }
+            if (holidays[i]?.length) lines.push('', `Holiday: ${holidays[i].join(', ')} (crowds and travel; fewer reports may arrive)`)
+            if (inProgress === i) lines.push('', 'Week in progress: more reports may still arrive')
             if (panel.facilityMissing?.[i]) lines.push('No health facility report received for this week')
             if (panel.reported && !panel.reported[i]) return ['No facility report received for this week']
             return lines
@@ -224,7 +281,7 @@ export function TrendChart({ panel, keys, labels, weeks, showUnconfirmed, withUn
   }
   return (
     <div className={height}>
-      <Bar data={data} options={options} plugins={[bandPlugin, smallBarPlugin]} aria-label={ariaLabel} role="img" />
+      <Bar data={data} options={options} plugins={[bandPlugin, weekMarksPlugin, smallBarPlugin]} aria-label={ariaLabel} role="img" />
     </div>
   )
 }
@@ -276,11 +333,11 @@ export function DiseasePanels({ item, weeks, labels, showUnconfirmed, onOpenRise
       el: (
         <div key="community">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h3 className="text-sm font-semibold text-gray-900">Community and field reports</h3>
+            <h3 className="text-sm font-semibold text-gray-900">Community reports</h3>
             <Legend keys={COMMUNITY.filter((k) => c.bySource[k])} labels={labels} showUnconfirmed={showUnconfirmed} withUnconfirmed />
           </div>
           <TrendChart panel={c} keys={COMMUNITY} labels={labels} weeks={weeks} showUnconfirmed={showUnconfirmed} withUnconfirmed
-            height="h-60" onOpenRise={onOpenRise} band={band} ariaLabel={`${item.name}: community and field reports per week`} />
+            height="h-60" onOpenRise={onOpenRise} band={band} ariaLabel={`${item.name}: community reports per week`} />
         </div>
       ),
     },
@@ -331,21 +388,43 @@ export function combine(item) {
   }
 }
 
-export function DiseaseChart({ item, weeks, labels, showUnconfirmed, onOpenRise, band }) {
+export function DiseaseChart({ item, weeks, labels, showUnconfirmed, onOpenRise, band, holidays = [], currentWeek }) {
   const panel = combine(item)
   const keys = [...COMMUNITY, ...FACILITY]
   const f = item.facility
   const lastReported = Object.keys(f.bySource).length ? [...weeks].reverse().find((_, j) => f.reported[weeks.length - 1 - j]) : null
+  const hw = holidayWeeks(weeks, holidays)
+  const inProgress = currentWeek && weeks[weeks.length - 1] === currentWeek ? weeks.length - 1 : -1
+  const com = COMMUNITY.filter((k) => panel.bySource[k]), fac = FACILITY.filter((k) => panel.bySource[k])
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <Legend keys={keys.filter((k) => panel.bySource[k])} labels={labels} showUnconfirmed={showUnconfirmed} withUnconfirmed />
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="space-y-1">
+          {com.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-[13px] font-semibold text-gray-900">Community reports</span>
+              <Legend keys={com} labels={labels} showUnconfirmed={showUnconfirmed} withUnconfirmed />
+            </div>
+          )}
+          {fac.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-[13px] font-semibold text-gray-900">Facility records (MOH 505, EMR)</span>
+              <Legend keys={fac} labels={labels} showUnconfirmed={false} holiday={hw.some((h) => h.length)} inProgress={inProgress >= 0} />
+            </div>
+          )}
+          {!fac.length && (hw.some((h) => h.length) || inProgress >= 0) && (
+            <div className="flex flex-wrap items-center gap-x-3 text-[13px] text-gray-600">
+              {hw.some((h) => h.length) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: 'rgba(42, 120, 214, 0.18)' }} aria-hidden="true" />Holiday</span>}
+              {inProgress >= 0 && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border border-dashed border-gray-400" style={{ background: 'rgba(0, 0, 0, 0.05)' }} aria-hidden="true" />Week in progress</span>}
+            </div>
+          )}
+        </div>
         {lastReported && lastReported !== weeks[weeks.length - 1] && (
           <span className="text-[13px] text-gray-500">Facility data received up to {weekLabel(lastReported)} ({weekRange(lastReported)})</span>
         )}
       </div>
       <TrendChart panel={panel} keys={keys} labels={labels} weeks={weeks} showUnconfirmed={showUnconfirmed} withUnconfirmed
-        height="h-80" onOpenRise={onOpenRise} band={band} ariaLabel={`${item.name}: cases per week by source`} />
+        height="h-80" onOpenRise={onOpenRise} band={band} ariaLabel={`${item.name}: cases per week by source`} holidays={hw} inProgress={inProgress} />
     </div>
   )
 }

@@ -33,6 +33,30 @@ export function Shows({ row }) {
   )
 }
 
+// Short sentences for one place: what stands out, then the next step. Background-only rows stay in the full table.
+export function Sentences({ rows }) {
+  const shown = rows.filter((r) => r.mark !== 'background' || r.key === 'population')
+  const steps = rows.filter((r) => r.mark !== 'background').map((r) => r.next).filter(Boolean)
+  return (
+    <>
+      <ul className="mt-1.5 space-y-1.5 text-sm text-gray-900">
+        {shown.map((r) => (
+          <li key={r.key} className="flex gap-1">
+            <Dot mark={r.mark} />
+            <span>
+              <b>{r.factor}:</b> {String(r.headline || '').replace(/\.$/, '')}.
+              {r.mark !== 'background' && r.means ? <span className="text-gray-700"> {String(r.means).replace(/\.$/, '')}.</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-sm text-gray-900">
+        <b>Next:</b> {steps.length ? [...new Set(steps)].slice(0, 2).join(' ') : 'Nothing to act on from the context.'}
+      </p>
+    </>
+  )
+}
+
 export function MarksKey({ marks }) {
   const used = Object.keys(MARKS).filter((k) => !marks || marks.includes(k))
   return (
@@ -45,7 +69,8 @@ export function MarksKey({ marks }) {
 export const TH = 'border border-gray-200 bg-gray-50 px-3 py-2 text-left font-bold text-gray-900'
 export const TD = 'border border-gray-200 px-3 py-2.5 align-top text-gray-900'
 
-export default function ContextPanel({ subCounty, county, people, disease, bare = false }) {
+export default function ContextPanel({ subCounty, county, people, disease, bare = false, compact = false, before = null }) {
+  const [full, setFull] = useState(false)   // compact: sentences first, the full table on request
   const [ctx, setCtx] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -71,6 +96,7 @@ export default function ContextPanel({ subCounty, county, people, disease, bare 
         What rainfall, water and sanitation and population say about this disease here, and what to check next.
         {ctx?.notShown ? ` ${ctx.notShown}` : ''}
       </p>
+      {before}
       {!subCounty ? (
         <p className="text-sm text-gray-900">The location is missing, so no context can be shown.</p>
       ) : loading ? (
@@ -81,8 +107,14 @@ export default function ContextPanel({ subCounty, county, people, disease, bare 
         <p className="text-sm text-gray-900">{place} isn't in the sub-county list, so no context is recorded for it.</p>
       ) : !rows.length ? (
         <p className="text-sm text-gray-900">Choose a disease to see what the context means for it.</p>
+      ) : compact && !full ? (
+        <>
+          <Sentences rows={rows} />
+          <button type="button" onClick={() => setFull(true)} className="mt-3 rounded text-sm font-semibold text-red-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400">Show full context</button>
+        </>
       ) : (
         <>
+          {compact && <button type="button" onClick={() => setFull(false)} className="mb-3 rounded text-sm font-semibold text-red-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400">Hide full context</button>}
           {/* narrow places (alert page column): one small table per factor */}
           <div className="space-y-3 @2xl:hidden">
             {rows.map((r) => (

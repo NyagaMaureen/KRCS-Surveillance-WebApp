@@ -12,6 +12,8 @@ verify (questions), investigate (protocol steps), decide (confirm / discard / es
 Officers see events for their assigned region only (User.assigned_region); users without a
 region see every region.
 """
+import re
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime
@@ -300,9 +302,160 @@ def related_events(disease, sub_county, when=None, exclude=None):
 	if exclude:
 		filters["name"] = ["!=", exclude]
 	return [{"id": r.name, "title": r.title, "status": r.status, "severity": r.severity, "reports": r.reports or 0,
-		"people": r.people or 0, "lastSeen": str(r.last_reported or "")}
+		"people": r.people or 0, "lastSeen": str(r.last_reported or ""), "firstSeen": str(r.first_reported or "")}
 		for r in frappe.get_all("Surveillance Event", filters=filters,
-			fields=["name", "title", "status", "severity", "reports", "people", "last_reported"], order_by="last_reported desc")]
+			fields=["name", "title", "status", "severity", "reports", "people", "last_reported", "first_reported"], order_by="last_reported desc")]
+
+
+def _merged_refs(d):
+	"""Reports that moved out of this event when it was merged into another (from its 'Merged' timeline line)."""
+	for a in d.actions or []:
+		if a.action == "Merged":
+			m = re.match(r"Merged into \S+ \((.*?)\)\.", a.note or "")
+			if m:
+				return [r.strip() for r in m.group(1).split(",") if r.strip() and r.strip() != "no reports"]
+	return []
+
+
+def _moved_in(d):
+	"""Reports that came in from a merged event and have not been verified yet: [{from, count}]."""
+	groups = {}
+	for a in d.actions or []:
+		if a.action == "Merged in":
+			m = re.match(r"Merged from (\S+) \((.*?)\)\.", a.note or "")
+			if m:
+				groups.setdefault(m.group(1), set()).update(r.strip() for r in m.group(2).split(",") if r.strip())
+	if not groups:
+		return []
+	status = {s.ref: s.check_status for s in frappe.get_all("Surveillance Signal", filters={"event": d.name}, fields=["ref", "check_status"], limit_page_length=0)}
+	out = []
+	for src, refs in groups.items():
+		pending = [r for r in refs if r in status and status[r] not in ("Verified", "Not a case")]
+		if pending:
+			out.append({"from": src, "count": len(pending)})
+	return out
+
+
+def _apart(a, b):
+	"""'3 hours', '2 days': how far apart two times are, in words."""
+	if not a or not b:
+		return ""
+	hours = abs((get_datetime(a) - get_datetime(b)).total_seconds()) / 3600
+	if hours < 1:
+		return "less than an hour"
+	if hours < 48:
+		n = round(hours)
+		return f"{n} hour{'' if n == 1 else 's'}"
+	n = round(hours / 24)
+	return f"{n} days"
+
+
+def _split_signs(text):
+	"""Signs from a report's 'reported' text ('Fever; Diarrhea; Animal exposure: Bite') -> (signs, exposure)."""
+	signs, exposure = [], None
+	for part in str(text or "").replace("\n", ";").replace(",", ";").split(";"):
+		part = part.strip()
+		if not part:
+			continue
+		if part.lower().startswith("animal exposure"):
+			exposure = part.split(":", 1)[-1].strip()
+		elif part not in signs:
+			signs.append(part)
+	return signs, exposure
+
+
+def _facts(d):
+	"""What an officer compares when deciding whether two events are one outbreak. De-identified."""
+	from surveillance.health_units import unit_name, units_for_reports
+	sigs = frappe.get_all("Surveillance Signal", filters={"event": d.name}, fields=["source", "ref", "area", "reported", "signal_date"],
+		order_by="signal_date asc", limit_page_length=0)
+	field = [s.ref for s in sigs if s.source == "Field" and s.ref]
+	signs, areas, exposure = [], [], None
+	for s in sigs:
+		if s.source == "Field":
+			sg, ex = _split_signs(s.reported)
+			signs += [x for x in sg if x not in signs]
+			exposure = exposure or ex
+		if s.area and s.area not in areas:
+			areas.append(s.area)
+	ages = []
+	if field:
+		for cr in frappe.get_all("Case Report", filters={"name": ["in", field]}, fields=["age_groups", "age_group"], limit_page_length=0):
+			for a in str(cr.age_groups or cr.age_group or "").replace("\n", ",").split(","):
+				if a.strip() and a.strip() not in ages:
+					ages.append(a.strip())
+	unit_of = units_for_reports(field)
+	return {"id": d.name, "status": d.status, "outcome": d.outcome or "", "disease": d.disease_name or d.disease, "subCounty": d.sub_county or "",
+		"areas": areas or ([d.area] if d.area else []), "firstReported": str(d.first_reported or ""), "lastReported": str(d.last_reported or ""),
+		"reports": cint(d.reports), "people": cint(d.people), "deaths": cint(d.deaths),
+		"channels": _channels_for([d.name]).get(d.name, []), "signs": signs, "exposure": exposure, "ages": ages,
+		"units": list(dict.fromkeys(unit_name(u) for u in unit_of.values() if u))}
+
+
+def _why_related(a, b):
+	"""Plain reasons two events may be one outbreak, and what differs: [{kind: 'match' | 'differ', text}]."""
+	out = []
+	if a["disease"] and a["disease"] == b["disease"]:
+		out.append({"kind": "match", "text": f"Same disease: {a['disease']}."})
+	if a["subCounty"] and a["subCounty"] == b["subCounty"]:
+		out.append({"kind": "match", "text": f"Both in {a['subCounty']}."})
+	both_areas = set(a["areas"]) & set(b["areas"])
+	if both_areas:
+		out.append({"kind": "match", "text": f"Both mention {', '.join(sorted(both_areas))}."})
+	elif a["areas"] and b["areas"]:
+		out.append({"kind": "differ", "text": f"Different places: {', '.join(a['areas'])} and {', '.join(b['areas'])}."})
+	gap = _apart(a["firstReported"], b["firstReported"])
+	if gap:
+		out.append({"kind": "match", "text": f"First reported {gap} apart."})
+	shared = [x for x in a["signs"] if x in b["signs"]]
+	if shared:
+		out.append({"kind": "match", "text": f"Both report: {', '.join(shared)}."})
+	for x, y in ((a, b), (b, a)):
+		only = [t for t in x["signs"] if t not in y["signs"]]
+		if only and y["signs"]:
+			out.append({"kind": "differ", "text": f"Only {x['id']} reports: {', '.join(only)}."})
+	shared_units = [u for u in a["units"] if u in b["units"]]
+	if shared_units:
+		out.append({"kind": "match", "text": f"Same community health unit: {', '.join(shared_units)}."})
+	shared_ages = [x for x in a["ages"] if x in b["ages"]]
+	if shared_ages:
+		out.append({"kind": "match", "text": f"Both include {', '.join(shared_ages)}."})
+	return out, _duplicate(a, b, shared, shared_units, both_areas)
+
+
+DUPLICATE_HOURS = 24      # possible duplicate: reported within this many hours of each other
+DUPLICATE_SIGNS = 2       # ... sharing at least this many reported signs
+# ... and in the same place (same community health unit, or the same block or area)
+
+
+def _duplicate(a, b, shared, shared_units, both_areas):
+	"""Could these be the same cases reported twice? All three measures must be met. Returns None, or the measures so the
+	officer sees exactly why it is flagged. It cannot know whether the same person reported twice: it compares only
+	timing, signs and place."""
+	if not (a["firstReported"] and b["firstReported"]):
+		return None
+	hours = abs((get_datetime(a["firstReported"]) - get_datetime(b["firstReported"])).total_seconds()) / 3600
+	place = shared_units or sorted(both_areas)
+	if not (hours <= DUPLICATE_HOURS and len(shared) >= DUPLICATE_SIGNS and place):
+		return None
+	return {"measures": [
+		f"Reported {_apart(a['firstReported'], b['firstReported'])} apart (flagged when within {DUPLICATE_HOURS} hours).",
+		f"Both report {len(shared)} of the same signs: {', '.join(shared)} (flagged when {DUPLICATE_SIGNS} or more match).",
+		f"Same place: {', '.join(place)} (flagged when the community health unit or block is the same).",
+	], "advice": "If these are the same cases, check the number of people with the reporters so they are not counted twice. "
+		"Merging keeps every report and adds up the people affected."}
+
+
+@frappe.whitelist()
+def compare_events(event, other):
+	"""Two events side by side, and why they may be one outbreak (for Review and merge)."""
+	require_capability(VIEW)
+	a, b = frappe.get_doc("Surveillance Event", event), frappe.get_doc("Surveillance Event", other)
+	_check_access(a)
+	_check_access(b)
+	fa, fb = _facts(a), _facts(b)
+	why, duplicate = _why_related(fa, fb)
+	return {"a": fa, "b": fb, "why": why, "duplicate": duplicate}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -832,8 +985,12 @@ def _shape(d, detail=False):
 		vis = visible_events()
 		if vis is not None:
 			out["related"] = [r for r in out["related"] if r.get("id") in vis]
+		for r in out["related"]:
+			r["apart"] = _apart(d.first_reported, r.get("firstSeen"))
 		merged = next((a.note for a in (d.actions or []) if a.action == "Merged"), None)
 		out["mergedInto"] = merged.split(" ")[2] if merged and merged.startswith("Merged into ") else None
+		out["mergedRefs"] = _merged_refs(d) if out["mergedInto"] else []
+		out["movedIn"] = _moved_in(d) if d.status in OPEN else []
 	from surveillance.investigation import viewer_is_cha
 	if viewer_is_cha():
 		_for_cha(out, detail)

@@ -1262,6 +1262,15 @@ export async function savePopulationFigure(fields) {
 export async function deleteContextRecord(doctype, name) {
   return callMethodPost(`${CTX}.delete_context_record`, { doctype, name })
 }
+export async function getHolidays() {
+  return (await callMethod(`${CTX}.get_holidays`)) || []
+}
+export async function getHolidayReminders() {
+  return (await callMethod(`${CTX}.get_holiday_reminders`)) || []
+}
+export async function saveHoliday(fields) {
+  return callMethodPost(`${CTX}.save_holiday`, fields)
+}
 export async function getWeatherStatus() {
   return (await callMethod(`${CTX}.get_weather_status`)) || []
 }
@@ -1489,6 +1498,7 @@ function hqQuery(f = {}) {
 }
 export async function getHqGlance(f) { return callMethod(`${HQ}get_glance?${hqQuery(f)}`) }
 export async function getHqSurveillance(f) { return callMethod(`${HQ}get_surveillance?${hqQuery(f)}`) }
+export async function compareEvents(event, other) { return callMethod(`/api/method/surveillance.events.compare_events?event=${encodeURIComponent(event)}&other=${encodeURIComponent(other)}`) }
 export async function getEventAssessment(id) { return callMethod(`/api/method/surveillance.assessment.get_event_assessment?event=${encodeURIComponent(id)}`) }
 export async function getHqCommunity(f) { return callMethod(`/api/method/surveillance.community_performance.get_community_performance?${hqQuery(f)}`) }
 export async function getHqPerformance(f) { return callMethod(`${HQ}get_performance?${hqQuery(f)}`) }

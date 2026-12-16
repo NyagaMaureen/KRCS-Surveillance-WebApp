@@ -578,8 +578,8 @@ def _reasons(d):
 			t = re.search(r"threshold \((\d+)\)", text)
 			t = int(t.group(1)) if t else thr
 			out.append({"title": f"Reached the alert threshold of {t} a week",
-				"text": f"{n} {units} of {d.disease_name} in {when} from {where} in {d.sub_county}. KRCS set the alert "
-					f"threshold for {d.disease_name} at {t} a week, so any week with {t} or more is flagged."})
+				"text": f"{n} {units} of {d.disease_name} in {when} from {where} in {d.sub_county}. The alert "
+					f"threshold for this disease is {t} a week, so any week with {t} or more is flagged."})
 		r = re.search(r"([\d.]+)x the usual level", text)
 		if r:
 			ratio = float(r.group(1))

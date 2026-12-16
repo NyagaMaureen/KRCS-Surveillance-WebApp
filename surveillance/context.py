@@ -25,6 +25,7 @@ MANAGE = "manage_context_data"
 WEATHER = "Weather Snapshot"
 POPULATION = "Population Bulletin Import"
 WASH = "Camp WASH Assessment"
+HOLIDAY = "Context Holiday"
 SUB_COUNTY = "Sub County"
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -416,6 +417,8 @@ def findings(ctx, disease, people=None):
 		rows.append(_rain_finding(ctx, disease, short))
 	if disease in WASH_RULES:
 		rows.append(_wash_finding(ctx, disease, short))
+	from surveillance import context_holidays
+	rows.append(context_holidays.finding(ctx.get("holidays"), disease))
 	rows.append(_population_finding(ctx, disease, short, people))
 	hidden = [n for n, linked in (("rainfall", disease in RAIN_WET or disease in RAIN_DRY), ("water and sanitation", disease in WASH_RULES)) if not linked]
 	plural = len(hidden) > 1 or hidden == ["water and sanitation"]
@@ -449,6 +452,8 @@ def _context(sc, people=None, disease=None):
 	ctx = {"subCounty": sc, "subCountyName": info.get("sub_county_name"), "county": info.get("county"),
 		"weather": _rain_context(sc, today), "population": _population_context(sc, today, people),
 		"wash": _wash_context(sc, today)}
+	from surveillance import context_holidays
+	ctx["holidays"] = context_holidays.near(sc, today)
 	if ctx["weather"]:
 		ctx["weather"]["ratioText"] = _ratio_text(ctx["weather"])
 		ctx["weather"]["headline"] = _rain_headline(ctx["weather"])
@@ -524,6 +529,7 @@ def get_disease_context(disease, sub_county=None):
 		why.append({"factor": "Poor water and sanitation", "text": WASH_RULES[disease][0]})
 	if disease in CROWDING:
 		why.append({"factor": "Population", "text": CROWDING[disease]})
+	why.append({"factor": "Holidays and gatherings", "text": "Crowds and travel around a holiday can spread infections, and fewer reports arrive, so read a drop in reports with care."})
 	return {"disease": disease, "diseaseName": full, "diseaseShort": short, "notShown": f["notShown"],
 		"factors": [{"key": r["key"], "factor": r["factor"]} for r in f["rows"]], "why": why, "places": places}
 
@@ -613,12 +619,44 @@ def save_population_figure(sub_county, reporting_period, population_count, sourc
 	return {"name": doc.name}
 
 
+@frappe.whitelist()
+def get_holidays():
+	_require_view()
+	from surveillance import context_holidays
+	return context_holidays.list_holidays()
+
+
+@frappe.whitelist()
+def get_holiday_reminders():
+	"""Moving holidays (Eid, Ramadan, Diwali...) that have no date for their next time yet."""
+	_require_view()
+	from surveillance import context_holidays
+	return context_holidays.reminders()
+
+
+@frappe.whitelist(methods=["POST"])
+def save_holiday(holiday_name, from_date, holiday_type="Public holiday", to_date=None, repeats_yearly=0, sub_county=None,
+		expected_effect="Gatherings, travel and fewer reports", notes=None, name=None):
+	"""Add a holiday, or change one when name is given (set Active off to stop showing it)."""
+	require_capability(MANAGE)
+	if not (holiday_name or "").strip() or not from_date:
+		frappe.throw(_("Name and start date are required."))
+	fields = {"holiday_name": holiday_name.strip(), "holiday_type": holiday_type, "from_date": from_date, "to_date": to_date or None,
+		"repeats_yearly": 1 if int(repeats_yearly or 0) else 0, "sub_county": sub_county or None,
+		"expected_effect": expected_effect, "notes": (notes or "").strip() or None}
+	doc = frappe.get_doc(HOLIDAY, name) if name else frappe.get_doc({"doctype": HOLIDAY, "is_active": 1})
+	doc.update(fields)
+	doc.save(ignore_permissions=True) if name else doc.insert(ignore_permissions=True)
+	frappe.db.commit()
+	return {"name": doc.name}
+
+
 @frappe.whitelist(methods=["POST"])
 def delete_context_record(doctype, name):
 	"""For mistakes only (wrong sub-county, typo). Corrections should normally be a new record."""
 	require_capability(MANAGE)
-	if doctype not in (WASH, POPULATION):
-		frappe.throw(_("Only WASH assessments and population figures can be deleted here."))
+	if doctype not in (WASH, POPULATION, HOLIDAY):
+		frappe.throw(_("Only WASH assessments, population figures and holidays can be deleted here."))
 	frappe.delete_doc(doctype, name, ignore_permissions=True)
 	frappe.db.commit()
 	return {"deleted": name}
@@ -631,5 +669,7 @@ def get_options():
 	meta = frappe.get_meta(WASH)
 	return {"wash": {f: [o for o in (meta.get_field(f).options or "").split("\n") if o] for f, _, _ in WASH_FIELDS},
 		"washLabels": {f: label for f, label, _ in WASH_FIELDS},
+		"holidayTypes": [o for o in (frappe.get_meta(HOLIDAY).get_field("holiday_type").options or "").split("\n") if o],
+		"holidayEffects": [o for o in (frappe.get_meta(HOLIDAY).get_field("expected_effect").options or "").split("\n") if o],
 		"populationSources": [o for o in (frappe.get_meta(POPULATION).get_field("source").options or "").split("\n") if o],
 		"canManage": has_capability(MANAGE)}

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { RefreshCw, TrendingUp } from 'lucide-react'
+import { Link2, Download, RefreshCw, Search, TrendingUp } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import { getEpiTrends } from '../api/frappe'
 import { FOCUS, PERIODS, RISE, fmtNum, DiseaseChart } from '../components/epi/TrendChart'
 import DiseaseContext from '../components/epi/DiseaseContext'
+import { PlaceTable, RiseReasons, SummaryLine } from '../components/epi/TrendExtras'
 
 // Epi Trends: one disease at a time. Confirmed cases each week, stacked by where they were reported (small numbers next
 // to big facility counts are labelled so they stay visible), with the usual level and the weeks the alert engine
@@ -17,23 +18,22 @@ const alphaName = (n) => (n || '').toLowerCase().replace(/^suspected\s+/, '')
 // the sub-counties of this disease's flagged rises in the period: context is shown for these when no place is chosen
 const risePlaces = (item) => [...new Set(item.flags.flat().map((f) => f.subCounty).filter(Boolean))].sort()
 
-function DiseaseCard({ item, weeks, labels, showUnconfirmed, onOpenRise, others, subCounty, contextOpen }) {
-  const flaggedWeeks = item.flags.filter((f) => f.length).length
+function DiseaseCard({ item, weeks, labels, showUnconfirmed, onOpenRise, others, subCounty, contextOpen, emrConnected, currentWeek, holidays }) {
   const parts = [
-    item.communityTotal ? `${fmtNum(item.communityTotal)} from community and field reports` : '',
-    item.facilityTotal ? `${fmtNum(item.facilityTotal)} from health facilities` : '',
+    item.communityTotal ? `${fmtNum(item.communityTotal)} from community reports` : '',
+    item.facilityTotal ? `${fmtNum(item.facilityTotal)} from facility records (MOH 505, EMR)` : '',
   ].filter(Boolean)
   return (
     <section className="rounded-xl border border-gray-100 bg-white p-5" aria-label={item.name}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[17px] font-semibold text-gray-900">{item.name}</h2>
-          <p className="mt-0.5 text-[13px] text-gray-500">
-            {fmtNum(item.confirmedTotal)} confirmed case{item.confirmedTotal === 1 ? '' : 's'} in this period{parts.length ? ` (${parts.join(', ')})` : ''}
+          <SummaryLine item={item} weeks={weeks} currentWeek={currentWeek} showUnconfirmed={showUnconfirmed} />
+          <p className="mt-1 text-[13px] text-gray-600">
+            In this period: {fmtNum(item.confirmedTotal)} confirmed case{item.confirmedTotal === 1 ? '' : 's'}{parts.length ? ` (${parts.join(', ')})` : ''}
             {showUnconfirmed && item.unconfirmedTotal ? ` · ${fmtNum(item.unconfirmedTotal)} unconfirmed` : ''}
-            {flaggedWeeks ? ` · rise flagged in ${flaggedWeeks} week${flaggedWeeks === 1 ? '' : 's'}` : ''}
           </p>
-          {others > 0 && <p className="mt-0.5 text-[13px] text-gray-400">{others} other disease{others === 1 ? '' : 's'} with cases: choose from the disease list above.</p>}
+          {others > 0 && <p className="mt-0.5 text-[13px] text-gray-500">{others} other disease{others === 1 ? '' : 's'} with cases: choose from the disease list above.</p>}
         </div>
         {item.risingNow && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11.5px] font-semibold text-red-800">
@@ -41,8 +41,10 @@ function DiseaseCard({ item, weeks, labels, showUnconfirmed, onOpenRise, others,
           </span>
         )}
       </div>
-      <DiseaseChart item={item} weeks={weeks} labels={labels} showUnconfirmed={showUnconfirmed} onOpenRise={onOpenRise} />
-      <DiseaseContext disease={item.disease} subCounty={subCounty} risePlaces={risePlaces(item)} startOpen={contextOpen} />
+      <DiseaseChart item={item} weeks={weeks} labels={labels} showUnconfirmed={showUnconfirmed} onOpenRise={onOpenRise} holidays={holidays} currentWeek={currentWeek} />
+      <RiseReasons item={item} weeks={weeks} />
+      <PlaceTable item={item} week={weeks[weeks.length - 1]} />
+      <DiseaseContext item={item} emrConnected={emrConnected} disease={item.disease} subCounty={subCounty} risePlaces={risePlaces(item)} startOpen={contextOpen} />
     </section>
   )
 }
@@ -57,6 +59,39 @@ export default function EpiTrends() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [find, setFind] = useState('')
+  const [copied, setCopied] = useState(false)
+  const KEEP = 'epiTrendsFilters'
+
+  // reopen with the last filters used, when the link carries none
+  useEffect(() => {
+    if ([...params.keys()].length) return
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEEP) || '{}')
+      if (saved && Object.keys(saved).length) setParams(new URLSearchParams(saved), { replace: true })
+    } catch { /* storage unavailable: start clean */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    try { localStorage.setItem(KEEP, JSON.stringify(Object.fromEntries(params.entries()))) } catch { /* ignore */ }
+  }, [params])
+  // saves each chart on the page as a picture, on a white background, named after the disease
+  const downloadPng = () => {
+    document.querySelectorAll('section[aria-label] canvas').forEach((cv) => {
+      const out = document.createElement('canvas')
+      out.width = cv.width; out.height = cv.height
+      const c = out.getContext('2d')
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, out.width, out.height); c.drawImage(cv, 0, 0)
+      const a = document.createElement('a')
+      const name = (cv.closest('section')?.getAttribute('aria-label') || 'epi-trends').replace(/[^A-Za-z0-9]+/g, '-')
+      a.download = `${name}-${new Date().toISOString().slice(0, 10)}.png`
+      a.href = out.toDataURL('image/png')
+      a.click()
+    })
+  }
+  const copyLink = () => {
+    navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
+  }
 
   const setParam = useCallback((updates) => {
     setParams((prev) => {
@@ -79,6 +114,10 @@ export default function EpiTrends() {
   const openRise = useCallback((id) => navigate(`/epi-trends/${encodeURIComponent(id)}`), [navigate])
   // only diseases that have something to show, rising ones first (the server sorts them)
   const series = useMemo(() => (data?.series || []).filter((s) => s.confirmedTotal || (showUnconfirmed && s.unconfirmedTotal) || s.flags.some((f) => f.length)), [data, showUnconfirmed])
+  const listed = useMemo(() => {
+    const q = find.trim().toLowerCase()
+    return series.filter((d) => !q || d.name.toLowerCase().includes(q) || d.disease.toLowerCase().includes(q))
+  }, [series, find])
   const showAll = !disease || disease === 'all'   // opens on 'All diseases': one chart per active disease, rising first
   const current = series.find((s) => s.disease === disease) || series[0] || null
   const SEL = `h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 ${FOCUS}`
@@ -116,7 +155,7 @@ export default function EpiTrends() {
         <select id="epi-disease" value={showAll && series.length ? 'all' : current?.disease || ''} onChange={(e) => setParam({ disease: e.target.value })} className={`${SEL} min-w-[16rem] max-w-full`} disabled={!series.length}>
           {!series.length && <option value="">No diseases with cases</option>}
           {series.length > 1 && <option value="all">All diseases ({series.length})</option>}
-          {[...series].sort((a, b) => alphaName(a.name).localeCompare(alphaName(b.name))).map((d) => (
+          {[...listed].sort((a, b) => (b.risingNow ? 1 : 0) - (a.risingNow ? 1 : 0) || alphaName(a.name).localeCompare(alphaName(b.name))).map((d) => (
             <option key={d.disease} value={d.disease}>
               {d.name}{d.risingNow ? ' · rising now' : ''} · {fmtNum(d.confirmedTotal + (showUnconfirmed ? d.unconfirmedTotal : 0))} cases
             </option>
@@ -127,8 +166,20 @@ export default function EpiTrends() {
           Include unconfirmed
         </label>
         </div>
+        <div className="relative">
+          <label className="sr-only" htmlFor="epi-find">Find a disease</label>
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" aria-hidden="true" />
+          <input id="epi-find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a disease"
+            className={`h-9 w-44 rounded-lg border border-gray-200 bg-white pl-8 pr-2 text-sm text-gray-900 ${FOCUS}`} />
+        </div>
+        <button type="button" onClick={copyLink} className={`ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50 ${FOCUS}`}>
+          <Link2 className="h-4 w-4" aria-hidden="true" /> {copied ? 'Link copied' : 'Copy link'}
+        </button>
+        <button type="button" onClick={downloadPng} className={`inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50 ${FOCUS}`}>
+          <Download className="h-4 w-4" aria-hidden="true" /> Download PNG
+        </button>
         <button type="button" onClick={load} disabled={loading}
-          className={`ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 ${FOCUS}`}>
+          className={`inline-flex inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 ${FOCUS}`}>
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" /> Refresh
         </button>
       </div>
@@ -152,13 +203,15 @@ export default function EpiTrends() {
               No cases in this period{subCounty ? ` in ${subCounty}` : ''}{showUnconfirmed ? '' : '. Try “Include unconfirmed” or a longer period'}.
             </div>
           ) : showAll ? (
-            series.map((s) => (
+            listed.map((s) => (
               <DiseaseCard key={s.disease} item={s} weeks={data.weeks} labels={Object.fromEntries(data.sources.map((x) => [x.key, x.label]))}
-                showUnconfirmed={showUnconfirmed} onOpenRise={openRise} others={0} subCounty={subCounty} contextOpen={false} />
+                showUnconfirmed={showUnconfirmed} onOpenRise={openRise} others={0} subCounty={subCounty} contextOpen={false} emrConnected={data.emrConnected}
+                currentWeek={data.currentWeek} holidays={data.holidays} />
             ))
           ) : (
             <DiseaseCard item={current} weeks={data.weeks} labels={Object.fromEntries(data.sources.map((x) => [x.key, x.label]))}
-              showUnconfirmed={showUnconfirmed} onOpenRise={openRise} others={series.length - 1} subCounty={subCounty} contextOpen />
+              showUnconfirmed={showUnconfirmed} onOpenRise={openRise} others={series.length - 1} subCounty={subCounty} contextOpen emrConnected={data.emrConnected}
+              currentWeek={data.currentWeek} holidays={data.holidays} />
           )}
         </div>
       )}

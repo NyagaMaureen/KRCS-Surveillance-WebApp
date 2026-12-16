@@ -140,6 +140,79 @@ def _flags(first, last, subs, disease=None):
 	return out
 
 
+SEEN_LANES = (("CBS", ("CBS",)), ("Case Reports", ("Mobile", "WhatsApp", "Web", "Unconfirmed")), ("Facility records", ("IDSR", "EMR")))
+
+
+def _open_event_by_alert():
+	"""{alert: event} for open events linked to, or started from, a rise, so a rise can say 'Open EVT-...'."""
+	from surveillance.events import OPEN
+	rows = frappe.get_all("Surveillance Event", filters={"status": ["in", OPEN]},
+		or_filters=[["linked_alert", "is", "set"], ["from_alert", "is", "set"]],
+		fields=["name", "linked_alert", "from_alert"], order_by="last_reported asc", limit_page_length=0)
+	out = {}
+	for r in rows:
+		for a in (r.linked_alert, r.from_alert):
+			if a:
+				out[a] = r.name   # newest wins
+	return out
+
+
+def _completeness(subs):
+	"""This week's reporting, as counts only: CHPs and CHVs who sent a case or zero report, and facilities that sent their
+	latest MOH 505 week. Shown under the chart so a quiet week is not read as 'no cases'."""
+	if not subs:
+		return {"week": "", "workers": None, "facilities": None}
+	from types import SimpleNamespace
+
+	from surveillance.community_performance import _chps
+	from surveillance.zero_reports import week_start as this_week
+	week = this_week()
+	out = {"week": str(week), "workers": None, "facilities": None}
+	chps = set()
+	for v in subs.values():
+		chps |= set(_chps(SimpleNamespace(sub_county=v["name"].strip().lower(), region=None)))
+	if chps:
+		done = set(frappe.get_all("Case Report", filters={"reported_by": ["in", list(chps)],
+			"creation": ["between", [f"{week} 00:00:00", f"{add_days(week, 6)} 23:59:59"]]}, pluck="reported_by", limit_page_length=0))
+		done |= set(frappe.get_all("Zero Report", filters={"user": ["in", list(chps)], "week_start": week}, pluck="user", limit_page_length=0))
+		out["workers"] = {"reported": len(done), "total": len(chps)}
+	facs = [f.name for f in frappe.get_all("Reporting Facility", filters={"is_active": 1}, fields=["name", "sub_county_name"], limit_page_length=0)
+		if (f.sub_county_name or "").strip().lower() in subs]
+	if facs:
+		rows = frappe.get_all("IDSR Reporting Week", filters={"facility": ["in", facs], "reported": 1}, fields=["facility", "week_start"], limit_page_length=0)
+		if rows:
+			latest = max(r.week_start for r in rows)
+			out["facilities"] = {"week": str(latest), "reported": len({r.facility for r in rows if r.week_start == latest}), "total": len(facs)}
+	return out
+
+
+def _holidays(first, last, subs):
+	from surveillance import context_holidays
+	return context_holidays.between(first, add_days(last, 6), {v["id"] for v in subs.values()})
+
+
+def _events_by_disease(first, subs):
+	"""Review Queue events first reported in this period, per disease: counts and the newest few, so Epi Trends can link
+	the trend to the events behind it (data triangulation). Merged events are left out: their reports live in another event."""
+	names = [v["name"] for v in subs.values()]
+	if not names:
+		return {}
+	from surveillance.assessment import _kind
+	rows = frappe.get_all("Surveillance Event", filters={"first_reported": [">=", first], "sub_county": ["in", names]},
+		fields=["name", "disease", "status", "outcome", "data_warning"], order_by="first_reported desc", limit_page_length=0)
+	out = {}
+	for e in rows:
+		if str(e.data_warning or "").startswith("Merged into") or not e.disease:
+			continue
+		g = out.setdefault(e.disease, {"total": 0, "confirmed": 0, "open": 0, "discarded": 0, "items": []})
+		kind = _kind(e)
+		g["total"] += 1
+		g[kind] += 1
+		if len(g["items"]) < 6:
+			g["items"].append({"id": e.name, "kind": kind, "status": e.status})
+	return out
+
+
 @frappe.whitelist()
 def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None):
 	"""Everything the Epi Trends page draws, for the chosen period, sub-county and disease.
@@ -173,21 +246,25 @@ def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None
 	sc_com = defaultdict(lambda: [0] * len(hist_weeks))
 	sc_unc = defaultdict(lambda: [0] * len(hist_weeks))
 	sc_fac = defaultdict(lambda: [0] * len(hist_weeks))
+	sc_src = defaultdict(lambda: [0] * len(hist_weeks))   # (disease, sub-county, source) -> weeks, to say which sources saw a rise
 	for d, sc, w, src, ok, n in _field_reports(hist_first, last, subs):
 		if disease and d != disease:
 			continue
 		if ok:
 			confirmed[d][src][idx[w]] += n
 			sc_com[(d, sc)][idx[w]] += n
+			sc_src[(d, sc, src)][idx[w]] += n
 		else:
 			unconfirmed[d][idx[w]] += n
 			sc_unc[(d, sc)][idx[w]] += n
+			sc_src[(d, sc, "Unconfirmed")][idx[w]] += n
 	reported = {}
 	for d, sc, w, src, n in _weekly_counts(hist_first, last, subs, reported):
 		if (disease and d != disease) or w not in idx:
 			continue
 		confirmed[d][src][idx[w]] += n
 		(sc_fac if src in FACILITY_SOURCES else sc_com)[(d, sc)][idx[w]] += n
+		sc_src[(d, sc, src)][idx[w]] += n
 	# facility weeks with no MOH 505 / EMR report at all are "not reported" (null), never zero
 	fac_reported = [w in reported.get("IDSR", set()) | reported.get("EMR", set()) for w in hist_weeks]
 
@@ -205,6 +282,8 @@ def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None
 	recent = {add_days(_monday(today()), -7), _monday(today())}
 	shown = slice(USUAL_WEEKS, len(hist_weeks))
 	series, rising = [], []
+	events_by_disease = _events_by_disease(first, subs)
+	alert_event = _open_event_by_alert()
 	from surveillance.alert_thresholds import active_diseases
 	active = active_diseases()   # only diseases ticked Active are shown; the rise page (one disease) shows any
 	for d in sorted(set(confirmed) | set(unconfirmed) | {k for k, _ in flags}):
@@ -240,6 +319,7 @@ def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None
 			"communityTotal": com_conf, "facilityTotal": fac_conf, "unconfirmedTotal": unconf_total,
 			"confirmedTotal": com_conf + fac_conf}
 		item["risingNow"] = any(fl for w, fl in zip(weeks, week_flags) if w in recent)
+		item["events"] = events_by_disease.get(d) or {"total": 0, "confirmed": 0, "open": 0, "discarded": 0, "items": []}
 		# where each week's cases came from, for the chart tooltip: [{name, confirmed, unconfirmed}] per shown week
 		places = []
 		for i in range(USUAL_WEEKS, len(hist_weeks)):
@@ -251,6 +331,18 @@ def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None
 					row.append({"name": info["name"], "confirmed": c, "unconfirmed": u})
 			places.append(sorted(row, key=lambda x: -(x["confirmed"] + x["unconfirmed"])))
 		item["places"] = places
+		# this week against usual, by sub-county: where the cases are, without hovering over the chart
+		by_place = []
+		for sc, info in subs.items():
+			com, fac, unc = sc_com.get((d, sc)), sc_fac.get((d, sc)), sc_unc.get((d, sc))
+			if not any(x and any(x[USUAL_WEEKS:]) for x in (com, fac, unc)):
+				continue   # only the places that have cases for this disease in the period shown
+			known = [wk in reported.get(("sc", sc), set()) for wk in hist_weeks]
+			by_place.append({"name": info["name"],
+				"community": {"latest": com[-1] if com else 0, "usual": usual_of(com)[-1] if com else None},
+				"facility": {"latest": (fac[-1] if known[-1] else None) if fac else None, "usual": usual_of(fac, known)[-1] if fac else None}})
+		by_place.sort(key=lambda p: (-(p["community"]["latest"] + (p["facility"]["latest"] or 0)), p["name"]))
+		item["byPlace"] = by_place
 		series.append(item)
 		for i, (w, fl) in enumerate(zip(weeks, week_flags)):
 			if w not in recent:
@@ -264,9 +356,11 @@ def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None
 					cases, unc, usual = sc_fac[(d, sc)][j], 0, usual_of(sc_fac[(d, sc)], known)[i]
 				else:
 					cases, unc, usual = sc_com[(d, sc)][j], sc_unc[(d, sc)][j], usual_of(sc_com[(d, sc)])[i]
+				seen_by = [lane for lane, srcs in SEEN_LANES if any(sc_src[(d, sc, x)][j] or sc_src[(d, sc, x)][j - 1] for x in srcs if (d, sc, x) in sc_src)]
 				rising.append({"disease": d, "name": name, "week": str(w), "subCounty": f["subCounty"], "group": f["group"],
 					"alert": f["alert"], "severity": f["severity"], "status": f["status"], "surge": f["surge"],
-					"cases": cases, "unconfirmed": unc, "usual": usual})
+					"cases": cases, "unconfirmed": unc, "usual": usual, "rules": f.get("rules") or [],
+					"seenBy": seen_by, "sourceCount": len(SEEN_LANES), "openEvent": alert_event.get(f["alert"])})
 	order = {"critical": 0, "high": 1, "standard": 2}
 	series.sort(key=lambda x: (not x["risingNow"], -(x["confirmedTotal"] + x["unconfirmedTotal"])))
 	rising.sort(key=lambda x: x["week"], reverse=True)          # latest week first ...
@@ -281,6 +375,9 @@ def get_trends(period="12w", sub_county=None, disease=None, start=None, end=None
 	all_subs = _sub_counties()
 	return {"weeks": [str(w) for w in weeks], "currentWeek": str(last),
 		"sources": [{"key": k, "label": label} for k, label in SOURCES],
+		"completeness": _completeness(subs),
+		"holidays": _holidays(first, last, subs),
+		"emrConnected": bool(frappe.db.exists("Weekly Count", {"source": "EMR"}) or frappe.db.exists("Surveillance Signal", {"source": "EMR"})),
 		"series": series, "rising": unique,
 		"subCounties": sorted(v["name"] for v in all_subs.values()),
 		"diseases": sorted(({"key": k, "name": v.disease_name or k} for k, v in meta.items() if k in active), key=lambda x: x["name"])}

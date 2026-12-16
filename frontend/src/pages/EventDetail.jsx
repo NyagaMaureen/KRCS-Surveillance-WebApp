@@ -8,7 +8,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { EventTasksProvider, EventTasksPanel, StepTaskLink, useStepTask, OpenTasksNotice, useEventTasks } from '../components/tasks/EventTasks'
 import AppShell from '../components/layout/AppShell'
-import ContextPanel, { Dot } from '../components/context/ContextPanel'
+import ContextPanel from '../components/context/ContextPanel'
 import { RiskAssessment } from '../components/risk/RiskScore'
 import DiseaseInsight from '../components/risk/DiseaseInsight'
 import DiseaseChoices from '../components/risk/DiseaseChoices'
@@ -17,7 +17,7 @@ import VoicePicked from '../components/report/VoicePicked'
 import { TILE_URL, TILE_ATTRIBUTION } from '../components/map/MapView'
 import {
   getReviewEvent, setEventStatus, getInvestigation, answerVerification, getEscalationPreview,
-  setStepOutcome, saveFindings, addEvidence, removeEvidence, uploadFile, checkReport, splitReport, getPlaceContext, mergeEvents, getCbsContact, getTrendCbsReports,
+  setStepOutcome, saveFindings, addEvidence, removeEvidence, uploadFile, checkReport, splitReport, getPlaceContext, mergeEvents, compareEvents, getCbsContact, getTrendCbsReports,
   getReportCandidates, getDiseaseOptions, setSuspectedDisease, retryTranscription,
   getTriage, logTriageCall, answerByPhone, confirmTriageDisease, getReferralPeople, referPatient, getReferralState,
   confirmVerification, getReferenceLabels,
@@ -814,19 +814,42 @@ function TriageReporter({ r, eventId, canAct, open, busy, busyKey, canAnswer, on
 }
 const _firstName = (n) => String(n || 'the reporter').split(' ')[0]
 
-function TriageRisk({ risk, event }) {
-  const [open, setOpen] = useState(false)
+function TriageRisk({ risk, event, open: openProp, onToggle }) {
+  const [openOwn, setOpenOwn] = useState(false)
+  const open = openProp ?? openOwn   // the header controls it, so only one panel is open at a time
+  const setOpen = onToggle || (() => setOpenOwn((v) => !v))
+  const btnRef = useRef(null)
+  const [pos, setPos] = useState(null)
+  // The panel is fixed to the screen and kept inside it: wherever the button sits in the banner, on any screen width,
+  // it is never cut off at the right edge (KRCS 16 Dec 2026).
+  useEffect(() => {
+    if (!open) return undefined
+    function place() {
+      const el = btnRef.current
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const width = Math.min(560, window.innerWidth - 32)
+      const left = Math.max(16, Math.min(r.left, window.innerWidth - width - 16))
+      const top = Math.min(r.bottom + 8, window.innerHeight - 160)
+      setPos({ left, top, width, maxHeight: window.innerHeight - top - 16 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [open])
   if (!risk) return null
   return (
     <div className="relative shrink-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}
+      <button ref={btnRef} type="button" aria-expanded={open} onClick={() => setOpen()}
         className={`inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm hover:bg-gray-50 ${FOCUS}`}>
         <span className="text-gray-500">Risk</span><span className="font-semibold tabular-nums text-gray-900">{risk.score}</span>
         <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
-      {open && (
-        // phones: a panel across the screen; larger screens: under the button. Dark text: the banner's is white.
-        <div className="fixed inset-x-4 top-24 z-50 max-h-[70vh] overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 text-gray-900 shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:left-0 sm:mt-2 sm:w-[min(calc(100vw-2rem),560px)]">
+      {open && pos && (
+        // dark text: the banner's is white
+        <div style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }}
+          className="fixed z-50 overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 text-gray-900 shadow-lg">
           <ul className="grid gap-3 sm:grid-cols-2">
             {(risk.parts || []).map((p) => (
               <li key={p.key} className="text-sm">
@@ -836,7 +859,7 @@ function TriageRisk({ risk, event }) {
             ))}
           </ul>
           {risk.action && <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm"><span className="text-xs text-gray-500">Recommended action: </span>{risk.action}</p>}
-          <p className="mt-3 text-xs text-gray-700">What the local context means for this disease: Context, at the top of the page.</p>
+          <p className="mt-3 text-xs text-gray-700">What the local context means for this disease: open "Is this likely to be real?" and choose Show full context.</p>
         </div>
       )}
     </div>
@@ -2701,6 +2724,117 @@ function SplitDialog({ signal, saving, onConfirm, onClose }) {
   )
 }
 
+// Review and merge (KRCS 16 Dec 2026): the two events side by side with the reasons they may be one outbreak, so the officer
+// merges informed. Facts come from the server (compare_events); nothing here identifies a person.
+function CompareDialog({ event, related, canAct, onMerge, onClose }) {
+  const [pick, setPick] = useState(related[0])
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    setData(null); setError('')
+    compareEvents(event.id, pick.id).then((d) => live && setData(d)).catch((e) => live && setError(e.message || 'Could not load the comparison'))
+    return () => { live = false }
+  }, [event.id, pick.id])
+  useEffect(() => {
+    function onKey(e) { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const list = (v) => (v && v.length ? v.join(', ') : 'Not recorded')
+  const when = (v) => (v ? fmtDateTime(v) : 'Not recorded')
+  const rows = data ? [
+    ['Status', (x) => STATUS_LABELS[x.status] || x.status],
+    ['Disease', (x) => x.disease],
+    ['Where', (x) => [list(x.areas), x.subCounty].filter((t) => t && t !== 'Not recorded').join(', ') || 'Not recorded'],
+    ['First reported', (x) => when(x.firstReported)],
+    ['Last reported', (x) => when(x.lastReported)],
+    ['Reports', (x) => x.reports],
+    ['People affected', (x) => x.people],
+    ['Deaths', (x) => x.deaths],
+    ['Reported through', (x) => list(x.channels)],
+    ['Signs reported', (x) => list(x.signs)],
+    ['Age groups', (x) => list(x.ages)],
+    ['Health unit', (x) => list(x.units)],
+  ] : []
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-gray-900/50" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label="Compare events" className="relative flex max-h-[90vh] w-full max-w-3xl flex-col gap-4 overflow-y-auto rounded-2xl bg-white p-6">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="text-base font-semibold text-gray-900">Are these the same outbreak?</h3>
+          <button type="button" aria-label="Close" onClick={onClose} className={`text-sm font-semibold text-gray-700 hover:underline rounded ${FOCUS}`}>Close</button>
+        </div>
+        {related.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Choose an event to compare">
+            {related.map((r) => (
+              <button key={r.id} type="button" aria-pressed={pick.id === r.id} onClick={() => setPick(r)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${pick.id === r.id ? 'border-red-600 bg-red-50 text-red-800' : 'border-gray-200 text-gray-800'} ${FOCUS}`}>{r.id}</button>
+            ))}
+          </div>
+        )}
+        {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+        {!data && !error && <p className="text-sm text-gray-700">Loading…</p>}
+        {data && (
+          <>
+            <div>
+              <h4 className="text-sm font-bold text-gray-900">Why they may be related</h4>
+              <ul className="mt-1.5 space-y-1 text-sm text-gray-900">
+                {data.why.map((w, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${w.kind === 'match' ? 'bg-green-600' : 'bg-amber-500'}`} aria-hidden="true" />
+                    <span><span className="sr-only">{w.kind === 'match' ? 'Matches: ' : 'Differs: '}</span>{w.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {data.duplicate && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="note">
+                <p className="font-bold">Possible duplicate report</p>
+                <p className="mt-0.5">All three measures are met:</p>
+                <ul className="mt-1 space-y-1">
+                  {data.duplicate.measures.map((m, i) => (
+                    <li key={i} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" aria-hidden="true" /><span>{m}</span></li>
+                  ))}
+                </ul>
+                <p className="mt-2">{data.duplicate.advice}</p>
+              </div>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] border-collapse border border-gray-200 text-sm">
+                <thead>
+                  <tr className="bg-gray-50 text-left">
+                    <th className={TH}><span className="sr-only">Detail</span></th>
+                    <th className={TH}>This event: <b>{data.a.id}</b></th>
+                    <th className={TH}>Other event: <Link to={`/alerts-signals/${data.b.id}`} className={`font-bold text-red-700 hover:underline ${FOCUS}`}>{data.b.id}</Link></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(([label, get]) => {
+                    const a = get(data.a), b = get(data.b)
+                    return (
+                      <tr key={label} className={String(a) !== String(b) ? 'bg-amber-50/40' : ''}>
+                        <th scope="row" className={`${TD} text-left font-semibold`}>{label}</th>
+                        <td className={TD}>{a}</td>
+                        <td className={TD}>{b}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-gray-700">Rows that differ are shaded. Merging moves every report of this event into {pick.id} and closes this event as merged.</p>
+          </>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={`${BTN} ${SECONDARY} ${FOCUS}`}>Keep separate</button>
+          {canAct && <button type="button" disabled={!data} onClick={() => onMerge(pick)} className={`${BTN} ${PRIMARY} ${FOCUS}`}>Merge into {pick.id}</button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function MergeDialog({ eventId, relatedId, saving, onConfirm, onClose }) {
   const [note, setNote] = useState('')
   useEffect(() => {
@@ -2887,25 +3021,50 @@ function DecisionNotice({ notice, onClose }) {
 
 // ---------- the page header (KRCS 23 Nov 2026): one card instead of the coloured banner, the Case overview and the
 // list of related events. Title, status, risk; the place under the title; a small Context chip; the steps.
-function ContextChip({ ctx, open, onToggle }) {
-  const rows = (ctx?.rows || []).filter((r) => r.mark === 'supports')
-  if (!rows.length) return null   // shown only when the context points towards this disease
+// An event that was merged into another (KRCS 16 Dec 2026): no risk, AI triage or steps here, because the work continues in the
+// other event. It says where to go, which reports moved, and keeps the history.
+function MergedEventView({ event }) {
+  const place = [event.area, event.subCounty].filter(Boolean).join(', ')
   return (
-    <div className="flex max-w-md flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">
-      <b>Context</b>
-      {rows.slice(0, 2).map((r) => (
-        <span key={r.key} className="inline-flex items-center"><Dot mark="supports" />{r.factor}: {String(r.headline || '').replace(/\.$/, '')}</span>
-      ))}
-      {rows.length > 2 && <span>+{rows.length - 2} more</span>}
-      <button type="button" aria-expanded={open} onClick={onToggle} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>
-        {open ? 'Hide' : 'Details'}
-      </button>
+    <div className="flex flex-col gap-4">
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">{event.diseaseName || String(event.title || '').split(' · ')[0]}</h1>
+          <span className="inline-flex items-center rounded-full border border-gray-300 bg-gray-50 px-3 py-0.5 text-xs font-semibold text-gray-800">Merged</span>
+        </div>
+        <p className="mt-1 text-sm text-gray-900">{event.id}{place ? ` · ${place}` : ''}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>This event was merged into <b>{event.mergedInto}</b>. The work continues there.</span>
+          <Link to={`/alerts-signals/${encodeURIComponent(event.mergedInto)}`} className={`${BTN} ${PRIMARY} ${FOCUS} !px-4 !py-1.5`}>Open {event.mergedInto}</Link>
+        </div>
+        {event.mergedRefs?.length > 0 && (
+          <div className="mt-4">
+            <h2 className="text-sm font-bold text-gray-900">Reports moved to {event.mergedInto}</h2>
+            <p className="mt-1 text-sm text-gray-900">{event.mergedRefs.map((r, i) => <span key={r}>{i ? ', ' : ''}<span className="font-mono text-xs">{r}</span></span>)}</p>
+          </div>
+        )}
+      </div>
+      {event.timeline?.length > 0 && (
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
+          <h2 className="text-sm font-bold text-gray-900">Update history</h2>
+          <ul className="mt-2 divide-y divide-gray-100 text-sm text-gray-900">
+            {event.timeline.map((t, i) => (
+              <li key={i} className="py-2">
+                <b>{t.action}</b> · {fmtDateTime(t.at)}{t.user ? ` · ${t.user}` : ''}
+                {t.note && <span className="block text-gray-700">{t.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }
 
 function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
-  const [ctxOpen, setCtxOpen] = useState(false)
+  const [panel, setPanel] = useState(null)   // 'risk' | 'real' | null: only the one clicked last stays open (KRCS 16 Dec 2026)
+  const toggle = (k) => setPanel((p) => (p === k ? null : k))
   const [relOpen, setRelOpen] = useState(false)
   const place = [event.area, event.subCounty].filter(Boolean).join(', ')
   const related = event.related || []
@@ -2923,7 +3082,7 @@ function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
             <span className="inline-flex items-center rounded-full border border-white/70 bg-white/10 px-3 py-0.5 text-xs font-semibold">
               {statusLabel(event.status, event.outcome)}
             </span>
-            {!isCha && <TriageRisk risk={event.risk} event={event} />}
+            {!isCha && <TriageRisk risk={event.risk} event={event} open={panel === 'risk'} onToggle={() => toggle('risk')} />}
           </div>
           <p className="mt-2 text-sm">
             <MapPin className="mr-1 inline w-4 h-4 -mt-0.5" aria-hidden="true" />
@@ -2944,47 +3103,47 @@ function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
             </p>
           )}
         </div>
-        <ContextChip ctx={ctx} open={ctxOpen} onToggle={() => setCtxOpen((v) => !v)} />
       </div>
       <div className="px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
 
-      {!isCha && <EventAssessment eventId={event.id} stamp={`${event.status}|${event.lastSeen}|${event.risk?.score}`} />}
+      {!isCha && <EventAssessment event={event} open={panel === 'real'} onToggle={() => toggle('real')} onShowContext={() => setPanel('context')} stamp={`${event.status}|${event.lastSeen}|${event.risk?.score}`} />}
 
-      {ctxOpen && (
-        <div className="mt-4">
+      {panel === 'context' && (
+        <section aria-label="Full context" className="mt-4 rounded-xl border border-gray-200 bg-white p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-gray-900">Full context for this event</h2>
+            <button type="button" onClick={() => setPanel(null)} className={`text-sm font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>Hide full context</button>
+          </div>
           <ContextPanel subCounty={event.subCounty} county={event.county} people={event.people} disease={event.disease} bare />
-        </div>
+        </section>
       )}
 
-      {(event.dataWarning || related.length > 0) && (
+      {(event.dataWarning || related.length > 0 || event.movedIn?.length > 0) && (
         <div className="mt-3 flex flex-col gap-1.5 text-sm text-gray-900">
           {event.dataWarning && (
             <p><AlertTriangle className="mr-1.5 inline w-4 h-4 -mt-0.5 text-amber-500" aria-hidden="true" />{event.dataWarning}</p>
           )}
+          {(event.movedIn || []).map((m) => (
+            <p key={m.from}>
+              <Link2 className="mr-1.5 inline w-4 h-4 -mt-0.5 text-amber-500" aria-hidden="true" />
+              {m.count} {m.count === 1 ? 'report' : 'reports'} from{' '}
+              <Link to={`/alerts-signals/${encodeURIComponent(m.from)}`} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>{m.from}</Link>{' '}
+              {m.count === 1 ? 'has' : 'have'} not been verified yet.
+            </p>
+          ))}
           {related.length > 0 && (
             <div>
               <p>
                 <AlertTriangle className="mr-1.5 inline w-4 h-4 -mt-0.5 text-amber-500" aria-hidden="true" />
                 <b>{related.length} other {related.length === 1 ? 'event' : 'events'} nearby may be the same outbreak.</b>{' '}
-                <button type="button" aria-expanded={relOpen} onClick={() => setRelOpen((v) => !v)} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>
-                  {relOpen ? 'Hide' : canAct ? 'Review and merge' : 'Show them'}
+                {related.length === 1
+                  ? `Same disease in ${event.subCounty || 'the same area'}${related[0].apart ? `, first reported ${related[0].apart} apart` : ''}. `
+                  : `Same disease in ${event.subCounty || 'the same area'}, each within 7 days of this one. `}
+                <button type="button" onClick={() => setRelOpen(true)} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>
+                  {canAct ? 'Review and merge' : 'Compare them'}
                 </button>
               </p>
-              {relOpen && (
-                <table className="mt-2 w-full border-collapse text-sm">
-                  <tbody>
-                    {related.map((r) => (
-                      <tr key={r.id}>
-                        <td className={TD}><Link to={`/alerts-signals/${r.id}`} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>{r.id}</Link></td>
-                        <td className={TD}>{STATUS_LABELS[r.status] || r.status} · {r.reports} {r.reports === 1 ? 'report' : 'reports'}, last {fmtDateTime(r.lastSeen)}</td>
-                        <td className={`${TD} text-right`}>
-                          {canAct && <button type="button" onClick={() => onMerge(r)} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>Merge into this event</button>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              {relOpen && <CompareDialog event={event} related={related} canAct={canAct} onMerge={(r) => { setRelOpen(false); onMerge(r) }} onClose={() => setRelOpen(false)} />}
             </div>
           )}
         </div>
@@ -3526,17 +3685,10 @@ export default function EventDetail() {
         </div>
       ) : done ? (
         <DoneScreen done={done} onBack={() => backToQueue(done.notice)} />
+      ) : event && inv && event.mergedInto ? (
+        <MergedEventView event={event} />
       ) : event && inv && (
         <div className="flex flex-col gap-6">
-          {event.mergedInto && (
-            <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900">
-              <Link2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>This event was merged into{' '}
-                <Link to={`/alerts-signals/${event.mergedInto}`} className={`font-semibold text-red-700 hover:underline rounded ${FOCUS}`}>{event.mergedInto}</Link>
-              </span>
-            </div>
-          )}
-
           <EventHeader event={event} isCha={isCha} ctx={contextSummary} canAct={canAct} onMerge={setMergeTarget}>
             {allowed.length > 0
               ? <Tracker bare event={event} states={stepInfo.states} openStep={shown} onSelect={selectStep} steps={STEPS.filter((st) => can(st.n))} verifiedBy={inv?.verified?.by} />

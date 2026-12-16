@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Bar } from 'react-chartjs-2'
-import { Droplets, Users, CloudRain, Plus, X, Loader2, Trash2, RefreshCw, XCircle, Info } from 'lucide-react'
+import { Droplets, Users, CloudRain, Plus, X, Loader2, Trash2, RefreshCw, XCircle, Info, CalendarDays } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import { CHART_FONT } from '../charts/chartSetup'
 import {
   getSubCounties, getContextOptions, getWashAssessments, saveWashAssessment, getPopulationFigures,
-  savePopulationFigure, deleteContextRecord, getWeatherStatus, getWeatherSeries, refreshWeather, getAreaContext,
+  savePopulationFigure, getHolidays, getHolidayReminders, saveHoliday, deleteContextRecord, getWeatherStatus, getWeatherSeries, refreshWeather, getAreaContext,
 } from '../api/frappe'
 import { Dot, TH, TD } from '../components/context/ContextPanel'
 
@@ -14,6 +14,7 @@ const TABS = [
   { key: 'overview', label: 'Overview', icon: Info },
   { key: 'wash', label: 'WASH assessments', icon: Droplets },
   { key: 'population', label: 'Population', icon: Users },
+  { key: 'holidays', label: 'Holidays', icon: CalendarDays },
   { key: 'weather', label: 'Weather', icon: CloudRain },
 ]
 const field = 'w-full bg-white border border-gray-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500'
@@ -41,7 +42,7 @@ export default function ContextData() {
     <AppShell>
       <div className="mb-6">
         <h2 className="text-xl font-bold text-brand-navy">Context Data</h2>
-        <p className="text-sm text-gray-400">Weather, population and WASH conditions per sub-county. Shown to officers as background on alerts; never used by the alert engine.</p>
+        <p className="text-sm text-gray-400">Weather, population, WASH conditions and holidays per sub-county. Shown to officers as background on alerts; never used by the alert engine.</p>
       </div>
 
       <div className="flex w-full gap-1 bg-white border border-gray-100 rounded-2xl p-1.5 mb-6 overflow-x-auto">
@@ -59,6 +60,7 @@ export default function ContextData() {
       {tab === 'overview' && <OverviewTab />}
       {tab === 'wash' && <WashTab subCounties={subCounties} options={options} />}
       {tab === 'population' && <PopulationTab subCounties={subCounties} options={options} />}
+      {tab === 'holidays' && <HolidaysTab subCounties={subCounties} options={options} />}
       {tab === 'weather' && <WeatherTab canManage={!!options?.canManage} />}
     </AppShell>
   )
@@ -420,6 +422,158 @@ function PopulationModal({ subCounties, sources, defaultSubCounty, onClose, onSa
         <div>
           <label className={label}>Bulletin reference / link</label>
           <input value={form.bulletin_reference} onChange={(e) => setForm({ ...form, bulletin_reference: e.target.value })} className={field} placeholder="e.g. UNHCR Kenya stats, 30 Sep 2026" />
+        </div>
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </Modal>
+  )
+}
+
+/* ---------------- Holidays ---------------- */
+
+function HolidaysTab({ subCounties, options }) {
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [adding, setAdding] = useState(null)   // null = closed, {} = blank form, {…} = prefilled from a reminder
+  const [reminders, setReminders] = useState([])
+  const canManage = !!options?.canManage
+
+  const load = useCallback(() => {
+    setLoading(true)
+    getHolidays().then(setRows).catch(() => setRows([])).finally(() => setLoading(false))
+    getHolidayReminders().then(setReminders).catch(() => setReminders([]))
+  }, [])
+  useEffect(load, [load])
+
+  async function remove(r) {
+    if (!confirm(`Delete ${r.holiday_name}? It will stop showing in decision support.`)) return
+    await deleteContextRecord('Context Holiday', r.name)
+    load()
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+      <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-gray-100 flex-wrap">
+        <div>
+          <h3 className="text-base font-semibold text-gray-900">Holidays and gatherings</h3>
+          <p className="text-xs text-gray-400">Shown in the context table next to alerts and events from two weeks before until a week after. Good Friday and Easter Monday are worked out every year. Add the ones set by the moon or an announcement (Eid, Ramadan, Diwali) each year once the date is known.</p>
+        </div>
+        {canManage && (
+          <button onClick={() => setAdding({})} className="bg-red-600 hover:bg-red-700 text-white rounded-lg px-4 py-2 text-sm font-semibold flex items-center gap-2">
+            <Plus className="w-4 h-4" /> Add holiday
+          </button>
+        )}
+      </div>
+      {reminders.length > 0 && (
+        <div className="px-5 py-3 bg-amber-50 border-b border-amber-100 text-sm text-amber-900">
+          <b>Dates to add</b>
+          {reminders.map((r) => (
+            <div key={`${r.holiday_name}-${r.sub_county}`} className="flex items-center justify-between gap-3 mt-1.5 flex-wrap">
+              <span>No {r.holiday_name} date is set for {r.year} yet. Last one was {fmtDate(r.last_date)}.</span>
+              {canManage && (
+                <button onClick={() => setAdding({ holiday_name: r.holiday_name, holiday_type: r.holiday_type, expected_effect: r.expected_effect, sub_county: r.sub_county })}
+                  className="text-amber-900 font-semibold underline">Add {r.year} date</button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-gray-400 text-xs bg-gray-50 border-b border-gray-100">
+              <th className="px-5 py-3 font-medium">Holiday</th>
+              <th className="px-5 py-3 font-medium">Date</th>
+              <th className="px-5 py-3 font-medium">Where</th>
+              <th className="px-5 py-3 font-medium">What to expect</th>
+              <th className="px-5 py-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? <tr><td colSpan={5} className="px-5 py-10 text-center text-gray-400">Loading…</td></tr>
+              : !rows.length ? <tr><td colSpan={5} className="px-5 py-10 text-center text-gray-400">No holidays yet.</td></tr>
+              : rows.map((r) => (
+                <tr key={r.name} className="border-b border-gray-50">
+                  <td className="px-5 py-3 text-gray-900 font-medium">{r.holiday_name}<div className="text-xs text-gray-400">{r.holiday_type}</div></td>
+                  <td className="px-5 py-3 text-gray-700">
+                    {r.follows_easter ? <>{r.easter_offset === 0 ? 'Easter Sunday' : `${Math.abs(r.easter_offset)} day${Math.abs(r.easter_offset) === 1 ? '' : 's'} ${r.easter_offset < 0 ? 'before' : 'after'} Easter`}, every year{r.next_date && <div className="text-xs text-gray-400">Next: {fmtDate(r.next_date)}</div>}</>
+                    : r.repeats_yearly ? `${fmtDate(r.from_date).replace(/ \d{4}$/, '')}${r.to_date ? ` to ${fmtDate(r.to_date).replace(/ \d{4}$/, '')}` : ''}, every year`
+                      : `${fmtDate(r.from_date)}${r.to_date ? ` to ${fmtDate(r.to_date)}` : ''}`}
+                  </td>
+                  <td className="px-5 py-3 text-gray-700">{r.sub_county_name || 'Everywhere'}</td>
+                  <td className="px-5 py-3 text-gray-700">{r.expected_effect}{r.notes && <div className="text-xs text-gray-400 max-w-[260px]">{r.notes}</div>}</td>
+                  <td className="px-5 py-3 text-right">{canManage && <button onClick={() => remove(r)} className="text-gray-300 hover:text-red-700" title="Delete"><Trash2 className="w-4 h-4" /></button>}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      {adding && <HolidayModal initial={adding} subCounties={subCounties} options={options} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); load() }} />}
+    </div>
+  )
+}
+
+function HolidayModal({ initial = {}, subCounties, options, onClose, onSaved }) {
+  const [form, setForm] = useState({ holiday_name: '', holiday_type: options?.holidayTypes?.[0] || 'Public holiday', from_date: todayIso(), to_date: '',
+    repeats_yearly: false, sub_county: '', expected_effect: options?.holidayEffects?.[0] || 'Gatherings, travel and fewer reports', notes: '', ...initial })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save() {
+    setError('')
+    if (!form.holiday_name.trim() || !form.from_date) { setError('Name and start date are required.'); return }
+    if (form.to_date && form.to_date < form.from_date) { setError('The end date cannot be before the start date.'); return }
+    setSaving(true)
+    try { await saveHoliday({ ...form, repeats_yearly: form.repeats_yearly ? 1 : 0 }); onSaved() } catch (e) { setError(e.message || 'Could not save.') } finally { setSaving(false) }
+  }
+
+  return (
+    <Modal title="Add holiday" subtitle="Shown to officers as context near this date" icon={CalendarDays} onClose={onClose}
+      footer={<>
+        <button onClick={onClose} className="border border-gray-200 bg-white rounded-lg px-5 py-2.5 text-sm font-semibold">Cancel</button>
+        <button onClick={save} disabled={saving} className="bg-red-600 hover:bg-red-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold flex items-center gap-2 disabled:opacity-60">
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save holiday
+        </button>
+      </>}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label className={label}>Name <span className="text-red-700">*</span></label>
+          <input value={form.holiday_name} onChange={(e) => setForm({ ...form, holiday_name: e.target.value })} className={field} placeholder="e.g. Eid al-Fitr" />
+        </div>
+        <div>
+          <label className={label}>Type</label>
+          <select value={form.holiday_type} onChange={(e) => setForm({ ...form, holiday_type: e.target.value })} className={field}>
+            {(options?.holidayTypes || []).map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={label}>From <span className="text-red-700">*</span></label>
+          <input type="date" value={form.from_date} onChange={(e) => setForm({ ...form, from_date: e.target.value })} className={field} />
+        </div>
+        <div>
+          <label className={label}>To <span className="font-normal text-gray-400">(empty for one day)</span></label>
+          <input type="date" value={form.to_date} min={form.from_date} onChange={(e) => setForm({ ...form, to_date: e.target.value })} className={field} />
+        </div>
+        <div>
+          <label className={label}>Where</label>
+          <select value={form.sub_county} onChange={(e) => setForm({ ...form, sub_county: e.target.value })} className={field}>
+            <option value="">Everywhere</option>
+            {subCounties.map((s) => <option key={s.name} value={s.name}>{s.sub_county_name} · {s.county}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={label}>What to expect</label>
+          <select value={form.expected_effect} onChange={(e) => setForm({ ...form, expected_effect: e.target.value })} className={field}>
+            {(options?.holidayEffects || []).map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+        <label className="flex items-center gap-2 text-sm text-gray-700 md:col-span-2">
+          <input type="checkbox" checked={form.repeats_yearly} onChange={(e) => setForm({ ...form, repeats_yearly: e.target.checked })} />
+          Same date every year (do not tick for Eid, Ramadan or Diwali)
+        </label>
+        <div className="md:col-span-2">
+          <label className={label}>Notes <span className="font-normal text-gray-400">(optional, shown to officers)</span></label>
+          <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={field} placeholder="e.g. Large gatherings expected at the camp markets" />
         </div>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
