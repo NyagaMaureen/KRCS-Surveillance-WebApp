@@ -663,7 +663,7 @@ function CommunityTab({ filters, stamp }) {
                     <tbody>
                       {data.zeroReporting.silent.map((s) => (
                         <tr key={s.user} className="border-b border-gray-100">
-                          <td className="py-2 pr-4 font-bold">{s.name}</td><td className="py-2 pr-4">{s.area || '—'}</td><td className="py-2">{s.phone || '—'}</td>
+                          <td className="py-2 pr-4 font-bold">{s.name}</td><td className="py-2 pr-4">{s.area || '—'}</td><td className="py-2 tabular-nums">{s.phone || '—'}</td>
                         </tr>
                       ))}
                     </tbody>

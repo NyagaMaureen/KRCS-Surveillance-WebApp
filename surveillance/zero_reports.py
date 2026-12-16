@@ -17,6 +17,14 @@ def week_start(d=None):
 	return add_days(d, -d.weekday())
 
 
+def mask_phone(phone):
+	"""+254712345678 -> +254•••••678, 0712345678 -> 0712•••678: enough to recognise a number, not to use it (KRCS 16 Dec 2026)."""
+	p = "".join((phone or "").split())
+	if len(p) < 8:
+		return "•" * len(p)
+	return p[:4] + "•" * (len(p) - 7) + p[-3:]
+
+
 def _require_worker():
 	from surveillance.health_units import CHP_ROLES
 	if not (set(frappe.get_roles()) & CHP_ROLES):
@@ -91,7 +99,7 @@ def reporting(f, chps):
 		for u in frappe.get_all("User", filters={"name": ["in", sorted(chp_set - reported[latest])]},
 				fields=["name", "full_name", "mobile_no"], order_by="full_name", limit_page_length=200):
 			areas = sorted({subs[i].sub_county_name for i in user_sub_counties(u.name) if i in subs})
-			silent.append({"user": u.name, "name": u.full_name or get_fullname(u.name), "phone": u.mobile_no or "", "area": ", ".join(areas)})
+			silent.append({"user": u.name, "name": u.full_name or get_fullname(u.name), "phone": mask_phone(u.mobile_no), "area": ", ".join(areas)})
 	# community health units (villages) with at least one worker who reported, out of the units that have a worker in this view
 	from surveillance.health_units import units_of
 	unit_of = {u: units_of(u) for u in chp_set}
