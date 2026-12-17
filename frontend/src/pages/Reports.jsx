@@ -59,13 +59,28 @@ export default function Reports() {
   const placeLine = (r) => [subCountyName(r.sub_county), regions[r.region] || ''].filter(Boolean).join(' · ')
   const [totalCount, setTotalCount] = useState(0)
   const [reports, setReports] = useState([])
-  const [counts, setCounts] = useState({ total: 0, pending: 0, investigating: 0, closed: 0 })
+  const [counts, setCounts] = useState({ total: 0, pending: 0, verified: 0, investigating: 0, closed: 0, recorded: 0 })
   const [statusFilter, setStatusFilter] = useState('')
   const [regionFilter, setRegionFilter] = useState('')
   const [diseaseFilter, setDiseaseFilter] = useState('')
   const [regions, setRegions] = useState({})
   const [diseaseOptions, setDiseaseOptions] = useState([])
   const [search, setSearch] = useState('')
+  const [searchQ, setSearchQ] = useState('')   // the search text after typing pauses
+  const searching = searchQ.length > 0
+  // date range (SCP-13): any date, today, last 7 days, or a chosen range
+  const [datePreset, setDatePreset] = useState('')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+  const isoDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const dateRange = useMemo(() => {
+    const today = new Date()
+    if (datePreset === 'today') return [isoDay(today), isoDay(today)]
+    if (datePreset === '7d') return [isoDay(new Date(today.getTime() - 6 * 86400000)), isoDay(today)]
+    if (datePreset === 'custom') return [fromDate, toDate]
+    return ['', '']
+  }, [datePreset, fromDate, toDate])
+  const dateFilter = (from, to) => (from && to ? ['between', [`${from} 00:00:00`, `${to} 23:59:59`]] : from ? ['>=', `${from} 00:00:00`] : to ? ['<=', `${to} 23:59:59`] : null)
   const [mediaByReport, setMediaByReport] = useState({})
 
   const diseaseMap = useMemo(() => Object.fromEntries(diseaseOptions.map((d) => [d.key, d.name])), [diseaseOptions])
@@ -84,22 +99,29 @@ export default function Reports() {
     return <span className={d.muted ? 'text-gray-400' : ''}>{d.text}{d.note && <span className="block text-xs text-gray-400">{d.note}</span>}</span>
   }
 
-  const visibleReports = useMemo(() => {
-    const q = search.trim().toLowerCase()
+  // Searching looks through every report that matches the filters (up to 500), not only the page on screen: by report ID,
+  // reporter, symptom, place or disease. The text is only ever compared as plain text, so special characters are safe.
+  const matches = useMemo(() => {
+    const q = searchQ.toLowerCase()
     if (!q) return reports
-    return reports.filter((r) => [r.reporter_name, r.location_name, r.symptom_tags, canSeeDisease ? diseaseShown(r).text : '']
+    return reports.filter((r) => [r.name, r.reporter_name, r.location_name, r.symptom_tags, subCountyName(r.sub_county), canSeeDisease ? diseaseShown(r).text : '']
       .some((v) => (v || '').toLowerCase().includes(q)))
-  }, [reports, search, diseaseMap])
+  }, [reports, searchQ, diseaseMap, subCounties])
+  const visibleReports = useMemo(() => (searching ? matches.slice(page * pageSize, (page + 1) * pageSize) : reports), [searching, matches, reports, page, pageSize])
+  const shownTotal = searching ? matches.length : totalCount
 
+  // every signal is counted in exactly one card, so the cards add up to the total (SCP-02)
   const statCards = useMemo(() => [
     { label: 'Total Signals Captured', value: counts.total, icon: FileText },
     { label: 'Awaiting Review', value: counts.pending, icon: Clock },
+    { label: 'Verified', value: counts.verified, icon: CheckCircle },
     { label: 'Investigating', value: counts.investigating, icon: SearchIcon },
     { label: 'Closed', value: counts.closed, icon: CheckCircle },
+    { label: 'Recorded', value: counts.recorded, icon: FileText },
   ], [counts])
 
-  const lastPage = Math.max(0, Math.ceil(totalCount / pageSize) - 1)
-  const paginationLabel = totalCount === 0 ? 'No signals' : `Showing ${page * pageSize + 1} to ${Math.min((page + 1) * pageSize, totalCount)} of ${totalCount}`
+  const lastPage = Math.max(0, Math.ceil(shownTotal / pageSize) - 1)
+  const paginationLabel = shownTotal === 0 ? 'No signals' : `Showing ${page * pageSize + 1} to ${Math.min((page + 1) * pageSize, shownTotal)} of ${shownTotal}`
   const pageNumbers = (() => {
     const from = Math.max(0, Math.min(page - 2, lastPage - 4))
     const to = Math.min(lastPage, from + 4)
@@ -108,11 +130,14 @@ export default function Reports() {
 
   async function loadCounts() {
     // report status follows its event: Submitted until an officer starts verifying, Investigating, then Closed
-    const [total, pending, investigating, closed] = await Promise.all([
-      getCount('Case Report'), getCount('Case Report', { status: 'Submitted' }),
-      getCount('Case Report', { status: 'Investigating' }), getCount('Case Report', { status: 'Closed' }),
+    // Awaiting Review = New (Submitted, Linked); Investigating = in the field or under response (Investigating, Confirmed,
+    // Escalated); Recorded = Reviewed, Recorded and anything else, so nothing is left out of the total
+    const one = (status) => getCount('Case Report', { status })
+    const [total, submitted, linked, verified, investigating, confirmed, escalated, closed] = await Promise.all([
+      getCount('Case Report'), one('Submitted'), one('Linked'), one('Verified'), one('Investigating'), one('Confirmed'), one('Escalated'), one('Closed'),
     ])
-    setCounts({ total, pending, investigating, closed })
+    const pending = submitted + linked, field = investigating + confirmed + escalated
+    setCounts({ total, pending, verified, investigating: field, closed, recorded: Math.max(0, total - pending - verified - field - closed) })
   }
 
   async function loadReports(p = page) {
@@ -125,24 +150,33 @@ export default function Reports() {
     if (subCountyFilter) filters.sub_county = subCountyFilter
     if (unitFilter) filters.community_health_unit = unitFilter
     if (reporterFilter) filters.reporter_name = ['like', `%${reporterFilter}%`]
+    const dr = dateFilter(dateRange[0], dateRange[1])
+    if (dr) filters.creation = dr
     getCount('Case Report', filters).then(setTotalCount)
     const list = await getList(
       'Case Report',
       ['name', 'reporter_name', 'symptom_tags', 'location_name', 'sub_county', 'region', 'channel', 'status', 'report_date', 'creation', 'age_group', 'animal_exposure', 'deaths_count', 'suspected_disease', 'classified_by', 'classification_reason', 'also_consistent_with', 'community_health_unit', 'reported_by'],
-      { limit: pageSize, start: p * pageSize, orderBy: 'creation desc', filters }
+      { limit: searching ? 500 : pageSize, start: searching ? 0 : p * pageSize, orderBy: 'creation desc', filters }
     )
     setReports(list)
-    Promise.all(list.map((r) => getDoc('Case Report', r.name).then((doc) => {
-      const types = (doc.attachments || []).map((a) => a.attachment_type)
-      return [r.name, { photo: types.includes('Photo'), voice: types.includes('Voice Note') }]
-    }).catch(() => [r.name, {}]))).then((pairs) => setMediaByReport((prev) => ({ ...prev, ...Object.fromEntries(pairs) })))
   }
 
   function goToPage(n) {
     const next = Math.max(0, Math.min(n, lastPage))
     setPage(next)
-    loadReports(next)
+    if (!searching) loadReports(next)
   }
+
+  // photo and voice icons, only for the rows on screen
+  useEffect(() => {
+    const todo = visibleReports.filter((r) => !(r.name in mediaByReport))
+    if (!todo.length) return
+    Promise.all(todo.map((r) => getDoc('Case Report', r.name).then((doc) => {
+      const types = (doc.attachments || []).map((a) => a.attachment_type)
+      return [r.name, { photo: types.includes('Photo'), voice: types.includes('Voice Note') }]
+    }).catch(() => [r.name, {}]))).then((pairs) => setMediaByReport((prev) => ({ ...prev, ...Object.fromEntries(pairs) })))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleReports])
 
   function handleExport() {
     // everything on the report, for the reports matching the filters on screen
@@ -155,11 +189,14 @@ export default function Reports() {
     if (subCountyFilter) filters.push(['Case Report', 'sub_county', '=', subCountyFilter])
     if (unitFilter) filters.push(['Case Report', 'community_health_unit', '=', unitFilter])
     if (reporterFilter) filters.push(['Case Report', 'reporter_name', 'like', `%${reporterFilter}%`])
+    const dr = dateFilter(dateRange[0], dateRange[1])
+    if (dr) filters.push(['Case Report', 'creation', dr[0], dr[1]])
     const shown = [
       { label: 'Status', value: statusFilter }, { label: 'Region', value: regionFilter ? regions[regionFilter] || regionFilter : '' },
       { label: 'Disease', value: diseaseFilter ? diseaseName(diseaseFilter) : '' }, { label: 'Channel', value: channelFilter }, { label: 'Reporter type', value: typeFilter === 'community' ? 'Community member' : typeFilter === 'worker' ? 'Health worker' : '' },
       { label: 'Sub-county', value: subCountyFilter ? subCountyName(subCountyFilter) : '' },
       { label: 'Health unit', value: unitFilter ? unitName(unitFilter) : '' }, { label: 'Reporter', value: reporterFilter },
+      { label: 'Dates', value: dateRange[0] || dateRange[1] ? `${dateRange[0] || '…'} to ${dateRange[1] || '…'}` : '' },
     ]
     exportSignals(EXPORT_FIELDS, filters, shown).catch((e) => window.alert(e.message || 'Export failed'))
   }
@@ -184,6 +221,11 @@ export default function Reports() {
   }, [])
 
   useEffect(() => {
+    const t = setTimeout(() => setSearchQ(search.trim()), 300)
+    return () => clearTimeout(t)
+  }, [search])
+
+  useEffect(() => {
     const t = setTimeout(() => setReporterFilter(reporterText.trim()), 400)
     return () => clearTimeout(t)
   }, [reporterText])
@@ -192,7 +234,7 @@ export default function Reports() {
     setPage(0)
     loadReports(0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, regionFilter, diseaseFilter, channelFilter, typeFilter, communityAcct, subCountyFilter, unitFilter, reporterFilter, pageSize])
+  }, [statusFilter, regionFilter, diseaseFilter, channelFilter, typeFilter, communityAcct, subCountyFilter, unitFilter, reporterFilter, dateRange, searching, pageSize])
 
   return (
     <AppShell>
@@ -213,7 +255,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3 sm:gap-4 mb-6">
         {statCards.map((c) => (
           <div key={c.label} className="relative bg-red-600 rounded-xl p-4 text-center">
             <div className="px-6">
@@ -228,8 +270,20 @@ export default function Reports() {
       <div className="bg-white rounded-xl p-3 sm:p-4 flex flex-wrap gap-3 mb-4 border border-gray-100">
         <div className="relative flex-1 min-w-[200px] basis-full sm:basis-auto">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} type="text" placeholder="Search" className="w-full bg-gray-50 rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} type="text" placeholder="Search by report ID, reporter, symptom or place" aria-label="Search signals" className="w-full bg-gray-50 rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none" />
         </div>
+        <select value={datePreset} onChange={(e) => setDatePreset(e.target.value)} aria-label="Date range" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 min-w-0 max-w-full">
+          <option value="">Any date</option>
+          <option value="today">Today</option>
+          <option value="7d">Last 7 days</option>
+          <option value="custom">Custom range</option>
+        </select>
+        {datePreset === 'custom' && (
+          <>
+            <input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} aria-label="From date" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600" />
+            <input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} aria-label="To date" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600" />
+          </>
+        )}
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status" className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 min-w-0 max-w-full">
           <option value="">All Status</option>
           {STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
@@ -294,7 +348,7 @@ export default function Reports() {
               </div>
             </button>
           ))}
-          {!visibleReports.length && <p className="px-5 py-10 text-center text-sm text-gray-400">No signals found</p>}
+          {!visibleReports.length && <p className="px-5 py-10 text-center text-sm text-gray-400">{searching ? `No signals match “${searchQ}”. Check the spelling or clear the search.` : 'No signals found'}</p>}
         </div>
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-sm border-collapse [&_th]:border [&_td]:border [&_th]:border-gray-200 [&_td]:border-gray-200">
