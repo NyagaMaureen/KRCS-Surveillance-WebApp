@@ -1331,7 +1331,7 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 	Returns {query, answer, mode, sources, used_sources, detected_disease, language, took_ms, escalated, ...}
 	mode in the reply: "verbatim" | "summary" | "public" | "trusted_source" | "general" | "urgent" | "not_found" |
 	               "conflict"
-	Triage and general answers (surveillance.kb_general, decision 17 Dec 2026): the question is triaged first; an
+	Triage and general answers (surveillance.kb_general): the question is triaged first; an
 	urgent one gets a fixed reply ("urgent") and is passed to the desk. When neither the documents nor the trusted
 	websites answer, a short labelled general answer ("general") may be given before passing the question on.
 	"""

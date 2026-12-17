@@ -1,5 +1,6 @@
-"""Question triage and general answers for the Knowledge Base (decision 17 Dec 2026; agents
-docs/frappe_interface.md section 3c; whatsapp GENERAL_ANSWERS_POLICY.md).
+"""Question triage and general answers for the Knowledge Base, through the chatbot service (its
+docs/frappe_interface.md section 3c; the rules for general answers are in its docs/general_answers.md, pending
+KRCS sign-off).
 
 knowledge_base.ask() uses this for every channel (web, mobile, WhatsApp):
     1. triage()          the chatbot service's POST /triage: urgent | refer | answer, the language, and a cleaner
@@ -32,7 +33,7 @@ from frappe.utils import cint
 LANG_CODE = {"English": "en", "Kiswahili": "sw"}
 URGENT_KINDS = ("danger_sign", "self_harm", "violence")
 
-# The one place these texts live; KRCS to approve them (sign-off after implementation, 17 Dec 2026).
+# The one place these texts live. Pending KRCS approval.
 # Shown as they are on every channel (WhatsApp turns **bold** into *bold*).
 URGENT = {
 	"danger_sign": {

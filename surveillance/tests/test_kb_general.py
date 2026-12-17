@@ -1,4 +1,4 @@
-"""Triage and general answers inside knowledge_base.ask (surveillance.kb_general; decision 17 Dec 2026, agents
+"""Triage and general answers inside knowledge_base.ask (surveillance.kb_general; the chatbot service's
 docs/frappe_interface.md section 3c). The chatbot service is replaced by a fake; it has its own tests in that repo."""
 from unittest.mock import patch
 
