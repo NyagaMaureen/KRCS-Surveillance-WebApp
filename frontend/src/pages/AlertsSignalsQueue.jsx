@@ -5,7 +5,7 @@ import AppShell from '../components/layout/AppShell'
 import { PageSizeSelect } from '../components/common/Pager'
 import { getReviewEvents, getDiseaseOptions, getMyArea } from '../api/frappe'
 import { useCapabilities } from '../context/CapabilitiesContext'
-import { statusLabel, parseDate, relTime } from '../data/eventHelpers'
+import { statusLabel, parseDate, relTime, TARGET_HOURS, PRIORITY, priorityOf } from '../data/eventHelpers'
 import { RiskPill } from '../components/risk/RiskScore'
 import { FOCUS, BTN_SECONDARY, EmptyState } from '../components/surveillance/ui'
 
@@ -18,8 +18,6 @@ const SEVERITIES = [
 ]
 // The channel is where each report came from: Mobile, WhatsApp, Web, SMS, USSD, or CBS / EMR for those feeds
 const channelsOf = (e) => (e.channels && e.channels.length ? e.channels : (e.sources || []).map((x) => (x === 'Field' ? 'Field report' : x)))
-// Target time to start verification, by severity (same as the Epi Trends recommended actions)
-const TARGET_HOURS = { critical: 24, high: 48, standard: 72 }
 const WAITING_STATUSES = ['New']
 
 const TABS = [
@@ -34,6 +32,7 @@ const TABS = [
 ]
 
 const SORTS = [
+  { key: 'priority', label: 'Priority (Act now first)' },
   { key: 'risk', label: 'Highest risk first' },
   { key: 'urgent', label: 'Most urgent first' },
   { key: 'newest', label: 'Newest first' },
@@ -71,7 +70,8 @@ function waitInfo(e) {
 
 function sortEvents(list, sort) {
   const out = [...list]
-  if (sort === 'risk') out.sort((a, b) => (b.risk?.score ?? -1) - (a.risk?.score ?? -1) || (b.openHours || 0) - (a.openHours || 0))
+  if (sort === 'priority') out.sort((a, b) => (priorityOf(a)?.rank ?? 3) - (priorityOf(b)?.rank ?? 3) || (b.risk?.score ?? -1) - (a.risk?.score ?? -1) || (b.openHours || 0) - (a.openHours || 0))
+  else if (sort === 'risk') out.sort((a, b) => (b.risk?.score ?? -1) - (a.risk?.score ?? -1) || (b.openHours || 0) - (a.openHours || 0))
   else if (sort === 'oldest') out.sort((a, b) => time(a.firstSeen) - time(b.firstSeen))
   else if (sort === 'newest') out.sort((a, b) => time(b.lastSeen) - time(a.lastSeen))
   else {
@@ -131,7 +131,7 @@ export default function AlertsSignalsQueue() {
   // officers start on Verified: the signals a CHA has checked, waiting for AI triage (KRCS 19 Nov 2026)
   const defaultTab = isMoh ? 'escalated' : isCha ? 'new' : 'verified'
   const tabParam = TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') : null
-  const sort = SORTS.some((s) => s.key === params.get('sort')) ? params.get('sort') : 'risk'
+  const sort = SORTS.some((s) => s.key === params.get('sort')) ? params.get('sort') : 'priority'
   const q = params.get('q') || ''
   const disease = params.get('disease') || ''
   const channel = params.get('channel') || ''
@@ -139,6 +139,7 @@ export default function AlertsSignalsQueue() {
   const scParam = params.get('sc')   // sub-county; 'all' = every one the user can see (KRCS 19 Nov 2026)
   const sevFilter = SEVERITIES.some((s) => s.key === params.get('sev')) ? params.get('sev') : ''
   const overdueOnly = params.get('overdue') === '1'
+  const priFilter = PRIORITY[params.get('pri')] ? params.get('pri') : ''   // Act now / Today / Routine
   const weekOnly = params.get('wk') === '1'   // the "this week" cards open the list of exactly those events
 
   const [events, setEvents] = useState([])
@@ -244,11 +245,19 @@ export default function AlertsSignalsQueue() {
     if (channel) list = list.filter((e) => channelsOf(e).includes(channel))
     if (unit) list = list.filter((e) => (e.units || []).some((u) => u.id === unit))
     if (overdueOnly) list = list.filter((e) => waitInfo(e)?.state === 'over')
+    if (priFilter) list = list.filter((e) => priorityOf(e)?.key === priFilter)
     if (weekOnly && (tab === 'closed' || tab === 'discarded')) list = list.filter(closedInWeek)
     const sorted = sortEvents(list, sort)
     // officers: verified signals first in any list (they are waiting for AI triage)
+    if (sort === 'priority') return sorted   // priority order first; verified-first would break it
     return isCha ? sorted : [...sorted.filter((e) => e.status === 'Verified'), ...sorted.filter((e) => e.status !== 'Verified')]
-  }, [scEvents, activeTab, tab, weekOnly, sevFilter, channel, unit, overdueOnly, sort, isCha])
+  }, [scEvents, activeTab, tab, weekOnly, sevFilter, channel, unit, overdueOnly, priFilter, sort, isCha])
+  // how many open events are Act now / Today / Routine in this tab, for the chips above the list
+  const priCounts = useMemo(() => {
+    const out = { now: 0, today: 0, routine: 0 }
+    scEvents.filter((e) => !activeTab.statuses || inTab(activeTab, e)).forEach((e) => { const k = priorityOf(e)?.key; if (k) out[k] += 1 })
+    return out
+  }, [scEvents, activeTab])
   const channelOptions = useMemo(() => [...new Set(scEvents.flatMap(channelsOf))].sort(), [scEvents])
   const unitOptions = useMemo(() => {   // only the health units in the chosen sub-county (Elizabeth, 19 Nov 2026)
     const seen = new Map()
@@ -258,10 +267,10 @@ export default function AlertsSignalsQueue() {
 
   const tabCount = (t) => (t.statuses ? scEvents.filter((e) => inTab(t, e)).length : scEvents.length)
 
-  const filtersActive = !!(q || disease || channel || unit || sevFilter || overdueOnly || scParam)
+  const filtersActive = !!(q || disease || channel || unit || sevFilter || overdueOnly || priFilter || scParam)
   const clearFilters = () => {
     setSearchText('')
-    setParam({ q: '', disease: '', channel: '', unit: '', sev: '', overdue: '', sc: '' })
+    setParam({ q: '', disease: '', channel: '', unit: '', sev: '', overdue: '', pri: '', sc: '' })
   }
   // View details opens on Signal captured (KRCS 19 Nov 2026); the queue's filters come along for the Back link
   const detailsSearch = (step = 1) => {
@@ -273,7 +282,7 @@ export default function AlertsSignalsQueue() {
   const open = (ev) => navigate({ pathname: `/alerts-signals/${encodeURIComponent(ev.id)}`, search: detailsSearch(1) })
 
   const [page, setPage] = useState(0)
-  useEffect(() => setPage(0), [tab, q, disease, channel, unit, sevFilter, overdueOnly, sort])
+  useEffect(() => setPage(0), [tab, q, disease, channel, unit, sevFilter, overdueOnly, priFilter, sort])
   const [PAGE, setPAGE] = useState(10)
   const lastPage = Math.max(0, Math.ceil(visibleEvents.length / PAGE) - 1)
   const pageRows = visibleEvents.slice(page * PAGE, page * PAGE + PAGE)
@@ -327,6 +336,22 @@ export default function AlertsSignalsQueue() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
+          {priCounts.now + priCounts.today + priCounts.routine > 0 && (
+            <div role="group" aria-label="Priority" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[['now', 'Very high risk, or past its target time', 'border-red-600', 'text-red-700'],
+                ['today', 'High risk, or close to its target time', 'border-amber-500', 'text-amber-700'],
+                ['routine', 'Nothing urgent flagged', 'border-gray-300', 'text-gray-700']].map(([k, rule, border, text]) => (
+                <button key={k} type="button" aria-pressed={priFilter === k} onClick={() => setParam({ pri: priFilter === k ? '' : k })}
+                  className={`bg-white rounded-xl border border-gray-100 border-l-4 ${border} px-4 py-3 text-left ${priFilter === k ? 'ring-2 ring-gray-900' : 'hover:bg-gray-50'} ${FOCUS}`}>
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className={`text-sm font-bold ${text}`}>{PRIORITY[k].label}</span>
+                    <span className="text-2xl font-bold tabular-nums text-gray-900">{loading ? '–' : priCounts[k]}</span>
+                  </span>
+                  <span className="mt-0.5 block text-xs text-gray-700">{rule}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {stats.map(({ key, label, value }) => {
               const on = key === 'overdue' ? overdueOnly : tab === key && !overdueOnly
@@ -382,7 +407,7 @@ export default function AlertsSignalsQueue() {
               {weekOnly && (tab === 'closed' || tab === 'discarded') && (
                 <button type="button" onClick={() => setParam({ wk: '' })} className={`text-xs font-semibold text-red-700 hover:underline ${FOCUS}`}>Show all {tab === 'closed' ? 'closed' : 'discarded'}</button>
               )}
-              <select aria-label="Sort" value={sort} onChange={(e) => setParam({ sort: e.target.value === 'risk' ? '' : e.target.value })} className={`${SELECT_SOFT} h-8`}>
+              <select aria-label="Sort" value={sort} onChange={(e) => setParam({ sort: e.target.value === 'priority' ? '' : e.target.value })} className={`${SELECT_SOFT} h-8`}>
                 {SORTS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>
             </div>
@@ -415,21 +440,27 @@ export default function AlertsSignalsQueue() {
                     pageRows.map((ev, i) => {
                       const place = [ev.area, ev.subCounty].filter(Boolean).join(', ')
                       const w = waitInfo(ev)
+                      const pr = priorityOf(ev)
                       const extra = [
                         ev.reports > 1 && `${ev.reports} reports`,
-                        ev.relatedCount > 0 && `${ev.relatedCount} related`,
+                        (!pr || pr.key === 'routine') && ev.relatedCount > 0 && `${ev.relatedCount} related`,
                         ev.overdueTasks > 0 ? `${ev.overdueTasks} task${ev.overdueTasks === 1 ? '' : 's'} overdue` : ev.openTasks > 0 && `${ev.openTasks} open task${ev.openTasks === 1 ? '' : 's'}`,
                       ].filter(Boolean).join(' · ')
                       return (
-                        <tr key={ev.id} onClick={() => open(ev)} className="border-b border-gray-50 last:border-0 hover:bg-gray-50/60 cursor-pointer">
-                          <td className="px-3 py-3.5 text-gray-400 tabular-nums">{page * PAGE + i + 1}</td>
+                        <tr key={ev.id} onClick={() => open(ev)} className={`border-b border-gray-50 last:border-0 cursor-pointer ${pr?.key === 'now' ? 'bg-red-50/60 hover:bg-red-50' : 'hover:bg-gray-50/60'}`}>
+                          <td className={`px-3 py-3.5 text-gray-400 tabular-nums ${pr?.key === 'now' ? 'shadow-[inset_2px_0_0_#dc2626]' : pr?.key === 'today' ? 'shadow-[inset_2px_0_0_#f59e0b]' : ''}`}>{page * PAGE + i + 1}</td>
                           <td className="px-3 py-3.5 text-gray-500 whitespace-nowrap">{ev.id}</td>
                           <td className="px-3 py-3.5">
                             <span className="font-medium text-gray-900">{ev.diseaseName || ev.title}</span>
-                            {(extra || ev.deaths > 0) && (
+                            {pr && pr.key !== 'routine' && (
+                              <span className="block text-xs text-gray-700 mt-0.5">
+                                <b className={pr.key === 'now' ? 'text-red-700' : 'text-amber-700'}>{pr.label}</b>{pr.reasons.length > 0 && ` · ${pr.reasons.slice(0, 4).join(' · ')}`}{pr.reasons.length > 4 && <span className="text-gray-400" title={pr.reasons.join(' · ')}> · +{pr.reasons.length - 4} more</span>}
+                              </span>
+                            )}
+                            {(extra || (ev.deaths > 0 && (!pr || pr.key === 'routine'))) && (
                               <span className="block text-xs text-gray-400 mt-0.5">
-                                {ev.deaths > 0 && <span className="text-red-700">{ev.deaths} death{ev.deaths === 1 ? '' : 's'}</span>}
-                                {ev.deaths > 0 && extra && ' · '}
+                                {ev.deaths > 0 && (!pr || pr.key === 'routine') && <span className="text-red-700">{ev.deaths} death{ev.deaths === 1 ? '' : 's'}</span>}
+                                {ev.deaths > 0 && (!pr || pr.key === 'routine') && extra && ' · '}
                                 {extra}
                               </span>
                             )}

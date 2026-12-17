@@ -25,7 +25,7 @@ import {
 } from '../api/frappe'
 import { useCapabilities } from '../context/CapabilitiesContext'
 import ConsentQuestion, { consentOk, consentFields } from '../components/report/ConsentQuestion'
-import { FOCUS, parseDate, fmtDateTime, relTime, statusLabel } from '../data/eventHelpers'
+import { FOCUS, parseDate, fmtDateTime, relTime, statusLabel, priorityOf } from '../data/eventHelpers'
 import { removeEndBracket, afterSaidNo } from '../utils/text'
 
 // Animal events (unusual death/illness of animals) are counted in cases, not people.
@@ -3082,6 +3082,12 @@ function EventHeader({ event, isCha, ctx, canAct, onMerge, children }) {
             <span className="inline-flex items-center rounded-full border border-white/70 bg-white/10 px-3 py-0.5 text-xs font-semibold">
               {statusLabel(event.status, event.outcome)}
             </span>
+            {(() => {
+              const pr = priorityOf(event)
+              return pr && pr.key !== 'routine' ? (
+                <span title={pr.reasons.join(' · ')} className="inline-flex items-center rounded-full bg-white px-3 py-0.5 text-xs font-bold text-red-700">{pr.label}</span>
+              ) : null
+            })()}
             {!isCha && <TriageRisk risk={event.risk} event={event} open={panel === 'risk'} onToggle={() => toggle('risk')} />}
           </div>
           <p className="mt-2 text-sm">

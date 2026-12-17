@@ -903,7 +903,9 @@ def _risk(d, detail):
 	r = shape(d)
 	if r and not detail:   # list views only need the number and its reasons in one line
 		r = {"score": r["score"], "level": r["level"],
-			"top": [p["label"] for p in sorted(r.get("parts") or [], key=lambda p: -p["points"])[:2] if p["points"]]}
+			"top": [p["label"] for p in sorted(r.get("parts") or [], key=lambda p: -p["points"])[:2] if p["points"]],
+			# share of the maximum for the factors the queue explains in words (red flags, unusual for the area)
+			"flags": {p["key"]: round(p["points"] / p["max"], 2) for p in (r.get("parts") or []) if p["key"] in ("redflags", "unusual") and p.get("max")}}
 	return r
 
 
