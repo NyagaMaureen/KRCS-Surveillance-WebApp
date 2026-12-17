@@ -1414,8 +1414,7 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 		if not tri or tri["decision"] != "answer" or not kb_general.general_allowed(ctx):
 			return None
 		g = kb_general.general_answer(query, kb_general.language_code(tri, language), audit.correlation_id)
-		audit.fields.setdefault("trace", {})["general"] = {k: g.get(k) for k in ("ok", "reason", "flags", "model",
-			"latency_ms", "language") if g.get(k) not in (None, "", [])}
+		audit.fields.setdefault("trace", {})["general"] = kb_general.general_trace(g)
 		if not g.get("ok"):
 			return None
 		return finish(g["text"].strip(), "general", [], [], trace, reason=f"{reason}|general", outcome="General")

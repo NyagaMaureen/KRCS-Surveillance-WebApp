@@ -120,6 +120,8 @@ class TestKBGeneral(FrappeTestCase):
 		self.assertEqual(svc.paths(), ["/triage", "/general-answer"])
 		row = self._log(r)
 		self.assertEqual((row.answer_mode, row.outcome, row.escalated_to_human), ("general", "General", 0))
+		self.assertIn(f'"model": "{kb_general.MODEL_LABEL}"', row.trace)
+		self.assertNotIn('"fake"', row.trace)
 
 	def test_the_public_get_general_answers_too(self):
 		r, _ = self._ask(FakeService(), user=SERVICE, on_behalf_of=PUBLIC)
@@ -194,6 +196,13 @@ class TestKBGeneralHelpers(FrappeTestCase):
 			for lang in ("English", "Kiswahili"):
 				self.assertIn("999", kb_general.urgent_reply(kind, lang, False))
 				self.assertIn(kb_general.PASSED_ON[lang], kb_general.urgent_reply(kind, lang, True))
+
+	def test_the_log_names_no_model(self):
+		tri = {"decision": "answer", "model": "some-model-id", "latency_ms": 5}
+		self.assertEqual(kb_general.trace(tri)["model"], kb_general.MODEL_LABEL)
+		g = {"ok": True, "text": "t", "model": "some-model-id", "flags": []}
+		self.assertEqual(kb_general.general_trace(g), {"ok": True, "model": kb_general.MODEL_LABEL})
+		self.assertNotIn("model", kb_general.trace({"decision": "answer"}))
 
 	def test_a_503_from_general_answer_is_not_ok(self):
 		with patch.object(kb_general, "_post", return_value=None):

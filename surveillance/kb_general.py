@@ -158,10 +158,26 @@ def urgent_reply(kind, language, passed_on):
 	return f"{text}\n\n{PASSED_ON[language]}" if passed_on and language in PASSED_ON else text
 
 
+# The Chatbot Query Log records that a model was used, not which one: the service's model id is replaced by this.
+MODEL_LABEL = "general model"
+
+
+def _logged(reply, keys):
+	out = {k: reply.get(k) for k in keys if reply.get(k) not in (None, "", [])}
+	if "model" in out:
+		out["model"] = MODEL_LABEL
+	return out
+
+
 def trace(tri):
 	"""What the Chatbot Query Log keeps of the triage (no question text: that is in query_text)."""
-	keys = ("decision", "kind", "topic", "language", "search_query", "reasons", "source", "model", "latency_ms")
-	return {k: tri.get(k) for k in keys if tri.get(k) not in (None, "", [])}
+	return _logged(tri, ("decision", "kind", "topic", "language", "search_query", "reasons", "source", "model",
+		"latency_ms"))
+
+
+def general_trace(g):
+	"""What the Chatbot Query Log keeps of a general answer's call (the answer itself is in the answer field)."""
+	return _logged(g, ("ok", "reason", "flags", "model", "latency_ms", "language"))
 
 
 def alert_desk(query, kind, channel, user=None):
