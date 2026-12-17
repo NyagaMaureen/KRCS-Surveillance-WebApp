@@ -7,7 +7,7 @@ import { useCapabilities } from '../context/CapabilitiesContext'
 import { pagesFor } from '../data/sidebarMenu'
 import { FOCUS, Toast, Skeleton } from '../components/chp/ui'
 
-// Data Quality: problems in reports from every source (Mobile, WhatsApp, Web, CBS, MOH 505), filtered by source,
+// Data Quality: problems in reports from every source (Mobile, WhatsApp, Web, USSD, MOH 505), filtered by source,
 // issue type and period. Data: surveillance.officer.get_data_quality.
 
 const KIND_ICON = { location: MapPinOff, warning: AlertTriangle, late: Clock, unclassified: HelpCircle, duplicate: Copy, completeness: Building2 }
@@ -20,6 +20,7 @@ const KIND_HELP = {
   completeness: 'Facilities that missed MOH 505 weeks in the last 4 weeks.',
 }
 const SOURCES = ['Mobile', 'WhatsApp', 'Web', 'CBS', 'MOH 505', 'EMR']
+const shown = (s) => (s === 'CBS' ? 'USSD' : s)   // signals from the CBS platform arrive by USSD
 const SELECT = `h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 ${FOCUS}`
 const PAGE_SIZES = [10, 25, 50]
 
@@ -94,7 +95,7 @@ export default function DataQuality() {
       <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 bg-white p-3 sm:p-4">
         <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} className={SELECT}>
           <option value="">All sources</option>
-          {(data?.sources || SOURCES).map((s) => <option key={s} value={s}>{s}</option>)}
+          {(data?.sources || SOURCES).map((s) => <option key={s} value={s}>{shown(s)}</option>)}
         </select>
         <select aria-label="Issue type" value={kind} onChange={(e) => setKind(e.target.value)} className={SELECT}>
           <option value="">All issue types</option>
@@ -155,7 +156,7 @@ export default function DataQuality() {
               {shown.map((i) => (
                 <li key={i.key} className="px-4 py-3">
                   <p className="text-sm font-medium text-gray-900">{i.title}</p>
-                  <p className="mt-0.5 text-xs text-gray-600">{i.kindLabel} · {i.source || '—'} · {shortDate(i.at)}</p>
+                  <p className="mt-0.5 text-xs text-gray-600">{i.kindLabel} · {shown(i.source) || '—'} · {shortDate(i.at)}</p>
                   <p className="mt-1 text-xs text-gray-500">{i.detail}</p>
                   <div className="mt-2 flex items-center gap-3">
                     {canOpen(i.link) && <Link to={i.link} className={`text-xs font-semibold text-red-700 hover:underline ${FOCUS}`}>Open</Link>}
@@ -191,7 +192,7 @@ export default function DataQuality() {
                         <td className="whitespace-nowrap px-4 py-3 text-gray-900">
                           <span className="inline-flex items-center gap-1.5"><Icon className="h-3.5 w-3.5 text-red-700" aria-hidden="true" />{i.kindLabel}</span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-gray-900">{i.source || '—'}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-gray-900">{shown(i.source) || '—'}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-gray-900">{shortDate(i.at)}</td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <div className="flex items-center justify-end gap-3">

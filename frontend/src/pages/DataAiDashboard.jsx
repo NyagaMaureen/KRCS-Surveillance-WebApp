@@ -286,7 +286,7 @@ const ACTIONS = [
   { key: 'security', label: 'Security Settings', text: 'Password rules, sign-in limits, open sessions', icon: Lock, to: '/settings?tab=security', cap: 'settings_security', count: (c) => `${c.sessions} open sessions` },
   { key: 'risk', label: 'AI Risk Engine', text: 'Risk score weights and red-flag symptoms', icon: Wand2, to: '/settings?tab=ai-config', cap: 'settings_ai_config' },
   { key: 'kb', label: 'AI Knowledge Base', text: 'Documents the Data Assistant answers from', icon: BookOpen, to: '/knowledge-base', cap: ['view_knowledge_base', 'manage_knowledge_base', 'approve_knowledge_base'], count: (c) => `${c.kb} documents` },
-  { key: 'channels', label: 'Reporting Channels', text: 'Mobile, WhatsApp, CBS and MOH 505 loads', icon: Radar, to: '/channels', cap: 'view_reporting_channels' },
+  { key: 'channels', label: 'Reporting Channels', text: 'Mobile, WhatsApp, USSD and MOH 505 loads', icon: Radar, to: '/channels', cap: 'view_reporting_channels' },
   { key: 'data', label: 'Data and Database', text: 'Database size, background jobs and backups', icon: HardDrive, to: '/settings?tab=data', cap: 'settings_data' },
 ]
 

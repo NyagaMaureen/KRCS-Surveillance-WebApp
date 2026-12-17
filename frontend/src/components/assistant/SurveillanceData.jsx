@@ -379,7 +379,7 @@ export default function SurveillanceData({ incoming = null }) {
         <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-10">
           <div className="w-full max-w-2xl">
             <h1 className="mb-2 text-center text-3xl font-medium text-gray-900">Ask about surveillance figures</h1>
-            <p className="mb-6 text-center text-sm text-gray-900">Cases, people affected and deaths from reports, CBS and MOH 505, for the area you can see.</p>
+            <p className="mb-6 text-center text-sm text-gray-900">Cases, people affected and deaths from reports, USSD and MOH 505, for the area you can see.</p>
             {composer}
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {EXAMPLES.map((q) => (

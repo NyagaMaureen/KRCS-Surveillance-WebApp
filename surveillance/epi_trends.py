@@ -28,7 +28,7 @@ from surveillance.capabilities import require_capability
 
 SOURCES = [   # fixed order = fixed colour on every chart
 	("Mobile", "Mobile app"), ("WhatsApp", "WhatsApp"), ("Web", "Web app"),
-	("CBS", "Community (CBS)"), ("IDSR", "Facilities (MOH 505)"), ("EMR", "Facilities (EMR)"),
+	("CBS", "USSD (CBS)"), ("IDSR", "Facilities (MOH 505)"), ("EMR", "Facilities (EMR)"),
 ]
 FIELD_CHANNELS = {"Mobile": "Mobile", "WhatsApp": "WhatsApp", "Web": "Web", "SMS": "Mobile", "USSD": "Mobile"}
 VERIFIED_EVENT = {"Investigating", "Confirmed", "Escalated", "Closed"}   # past verification
@@ -140,7 +140,7 @@ def _flags(first, last, subs, disease=None):
 	return out
 
 
-SEEN_LANES = (("CBS", ("CBS",)), ("Case Reports", ("Mobile", "WhatsApp", "Web", "Unconfirmed")), ("Facility records", ("IDSR", "EMR")))
+SEEN_LANES = (("USSD", ("CBS",)), ("Case Reports", ("Mobile", "WhatsApp", "Web", "Unconfirmed")), ("Facility records", ("IDSR", "EMR")))
 
 
 def _open_event_by_alert():

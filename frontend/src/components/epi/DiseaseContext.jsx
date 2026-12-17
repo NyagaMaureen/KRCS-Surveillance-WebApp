@@ -23,7 +23,7 @@ export function Triangulation({ item, emrConnected }) {
   const reports = channels.reduce((a, [, n]) => a + n, 0)
   const facility = total(f.IDSR) + total(f.EMR)
   const lanes = [
-    { key: 'CBS', n: cbs, text: `CBS (${cases(cbs)})` },
+    { key: 'USSD', n: cbs, text: `USSD (${cases(cbs)})` },
     { key: 'Case Reports', n: reports, text: `Case Reports (${cases(reports)}${channels.length > 1 ? `: ${channels.map(([k, n]) => `${k} ${n}`).join(', ')}` : channels.length === 1 ? `, ${channels[0][0]}` : ''})` },
     { key: 'facility records', n: facility, text: `facility records (${cases(facility)})` },
   ]

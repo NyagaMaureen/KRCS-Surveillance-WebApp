@@ -14,7 +14,7 @@ const COLORS = ['#EE2435', '#2F80ED', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899'
 const PERIODS = [{ value: 4, label: '4 weeks' }, { value: 13, label: '3 months' }, { value: 52, label: '12 months' }]
 const SOURCES = [
   { value: 'all', label: 'All sources' },
-  { value: 'community', label: 'Community (field + CBS)' },
+  { value: 'community', label: 'Community reports (web, mobile, WhatsApp and USSD through CBS)' },
   { value: 'facility', label: 'Facility (MOH 505)' },
 ]
 

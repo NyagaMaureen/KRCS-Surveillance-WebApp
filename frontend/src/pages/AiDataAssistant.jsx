@@ -124,7 +124,7 @@ function Avatar() {
 // Each tab says what it answers from, so the two are not mixed up (KRCS 26 Nov 2026).
 const TABS = [
   { key: 'kb', label: 'Knowledge base', hint: 'Guidelines, protocols, case definitions', icon: BookOpen, cap: ['use_knowledge_base', 'manage_knowledge_base'] },
-  { key: 'data', label: 'Query Surveillance Data', hint: 'Figures from reports, CBS and MOH 505 · tables and charts', icon: Database, cap: 'ask_surveillance_data' },
+  { key: 'data', label: 'Query Surveillance Data', hint: 'Figures from reports, USSD and MOH 505 · tables and charts', icon: Database, cap: 'ask_surveillance_data' },
 ]
 const TAB_BAR = 62   // height of the tab bar, in px
 // questions to start from, like the ones under Query Surveillance Data (KRCS 26 Nov 2026)

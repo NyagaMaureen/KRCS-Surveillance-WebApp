@@ -297,9 +297,9 @@ def get_data_quality(days=30):
 			fields=["ref", "disease", "sub_county", "area", "signal_date", "event"], limit_page_length=3000):
 		link = f"/alerts-signals/{s.event}" if s.event else "/epi-trends"
 		if not s.sub_county:
-			add("location", f"cbs-{s.ref}", f"CBS {s.ref}: no sub-county", f"Place given: {s.area or 'none'}.", link, s.signal_date, "CBS")
+			add("location", f"cbs-{s.ref}", f"USSD report {s.ref}: no sub-county", f"Place given: {s.area or 'none'}.", link, s.signal_date, "CBS")
 		if not s.disease or s.disease == "unclassified-illness":
-			add("unclassified", f"cbs-{s.ref}", f"CBS {s.ref}: no disease matched", "Check the CBS report and the suspected disease.", link,
+			add("unclassified", f"cbs-{s.ref}", f"USSD report {s.ref}: no disease matched", "Check the USSD report and the suspected disease.", link,
 				s.signal_date, "CBS")
 
 	# open events flagged "confirm the number"

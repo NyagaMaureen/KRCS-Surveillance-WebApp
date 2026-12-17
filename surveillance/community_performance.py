@@ -31,7 +31,7 @@ TARGET_PCT = 80      # accuracy and timeliness targets (CBS default; no global s
 TARGET_HOURS = 24
 PAST_VERIFICATION = ["Verified", "Investigating", "Confirmed", "Escalated", "Closed"]
 DECIDED = ["Confirmed", "Escalated", "Closed"]
-CHANNEL_LABEL = {"CBS": "USSD (CBS)", "Mobile": "Mobile app", "Web": "Web", "WhatsApp": "WhatsApp", "EMR": "EMR (facility)"}
+CHANNEL_LABEL = {"CBS": "USSD", "Mobile": "Mobile app", "Web": "Web", "WhatsApp": "WhatsApp", "EMR": "EMR (facility)"}
 
 
 def _pct(n, d):
@@ -242,7 +242,7 @@ def compute(f):
 			cards.append(hq._card("chu_week", "Units reporting this week", f"{zr['units']['reporting']} of {zr['units']['total']}",
 				"Community health units with a reporting worker"))
 		cbs = zr["cbs"]
-		details.append({"label": "USSD reporters (CBS)", "value": cbs["ussdReporters"] if cbs and cbs["ussdReporters"] is not None else "—",
+		details.append({"label": "USSD reporters", "value": cbs["ussdReporters"] if cbs and cbs["ussdReporters"] is not None else "—",
 			"note": f"Counted from CBS reports, week of {zr['weekLabel']}" if cbs else "Not pulled from CBS yet"})
 	else:
 		cards.append(hq._card("chps", "CHPs and CHVs who sent signals", f"{len(reporters)} of {len(chps)}", "Case signals only"))

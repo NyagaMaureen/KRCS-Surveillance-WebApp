@@ -21,7 +21,7 @@ const PAGE_SIZE = 25
 const tick = { color: '#111827', font: { family: CHART_FONT.family, size: 12 } }
 
 const DATASETS = [
-  { key: 'counts', label: 'Weekly counts (all sources)', hint: 'Reports (web, mobile, WhatsApp), CBS and MOH 505, counted per disease, sub-county and week.' },
+  { key: 'counts', label: 'Weekly counts (all sources)', hint: 'Reports (web, mobile, WhatsApp), USSD and MOH 505, counted per disease, sub-county and week.' },
   { key: 'reports', label: 'Individual reports (web, mobile, WhatsApp)', hint: 'One row per report from web, mobile and WhatsApp. No reporter names or phone numbers.' },
 ]
 const GROUPS = {
@@ -212,7 +212,7 @@ export default function DataExplorer() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Data Explorer</h2>
-          <p className="text-sm text-gray-900">Search and filter surveillance data from reports (web, mobile, WhatsApp), CBS and MOH 505, and see it as a table or a chart.
+          <p className="text-sm text-gray-900">Search and filter surveillance data from reports (web, mobile, WhatsApp), USSD and MOH 505, and see it as a table or a chart.
             {options?.limitedTo ? <> Showing <b>{options.limitedTo}</b>.</> : ''}</p>
         </div>
         {options?.canExport && (
@@ -305,7 +305,7 @@ export default function DataExplorer() {
       )}
       {dataset === 'counts' && !filters.sources.length && (
         <p className="mb-5 flex items-start gap-1.5 text-sm text-gray-900"><Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          Reports (web, mobile, WhatsApp), CBS and MOH 505 are added together. Untick sources, or split the chart by data source, to compare them.</p>
+          Reports (web, mobile, WhatsApp), USSD and MOH 505 are added together. Untick sources, or split the chart by data source, to compare them.</p>
       )}
       {error && <p className="mb-5 rounded-lg border border-red-200 px-4 py-3 text-sm text-red-700">{error}</p>}
 

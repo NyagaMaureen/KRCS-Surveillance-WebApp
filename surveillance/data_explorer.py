@@ -24,7 +24,7 @@ from surveillance.capabilities import has_capability, require_capability
 
 VIEW = "view_data_explorer"
 EXPORT = "export_data"
-SOURCES = OrderedDict([("Case Report", "Reports (web, mobile, WhatsApp)"), ("CBS", "CBS"), ("IDSR", "MOH 505")])
+SOURCES = OrderedDict([("Case Report", "Reports (web, mobile, WhatsApp)"), ("CBS", "USSD (CBS)"), ("IDSR", "MOH 505")])
 GROUPS = {"disease", "week", "month", "sub_county", "county", "source", "status", "channel"}
 METRICS = {"count", "affected", "deaths"}
 MAX_EXPORT = 20000

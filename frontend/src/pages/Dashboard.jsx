@@ -31,11 +31,11 @@ const SEVERITY_STYLES = {
 const SERIES_COLORS = ['#F15A67', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#14B8A6', '#6B7280']
 
 const TREND_SOURCES = [
-  { key: 'all', label: 'All sources', hint: 'Mobile, web, WhatsApp, CBS and facility together' },
+  { key: 'all', label: 'All sources', hint: 'Mobile, web, WhatsApp, USSD and facility together' },
   { key: 'mobile', label: 'Mobile app', hint: 'Reports from the mobile app' },
   { key: 'web', label: 'Web', hint: 'Reports from the web app' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Reports from WhatsApp' },
-  { key: 'cbs', label: 'CBS', hint: 'Community-based surveillance signals' },
+  { key: 'cbs', label: 'USSD', hint: 'Signals sent by USSD through the CBS platform' },
   { key: 'facility', label: 'Facility', hint: 'MOH 505 (IDSR) weekly cases and EMR' },
 ]
 

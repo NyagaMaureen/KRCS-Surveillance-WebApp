@@ -12,7 +12,7 @@ A user asks, for example, "show me trends of cholera in my region in the last 4 
    CHA, officer and FHW their sub-county, region users their region, national users everything), so asking about a
    place outside it returns nothing from that place.
 3. Answer. The server runs its own SQL on Weekly Count (data_explorer), the same data as Data Explorer: field
-   reports, CBS and MOH 505, counted per disease, sub-county and week.
+   reports, USSD and MOH 505, counted per disease, sub-county and week.
 
 Access: ask_surveillance_data (Roles & Permissions: KRCS Data Assistant -> Ask About Surveillance Data).
 """
@@ -28,7 +28,7 @@ from surveillance.capabilities import has_capability, require_capability
 CAPABILITY = "ask_surveillance_data"
 BY = {"week": "Week", "month": "Month", "sub_county": "Sub-county", "county": "County", "disease": "Disease", "source": "Data source"}
 MEASURES = {"affected": "People affected", "count": "Cases and reports", "deaths": "Deaths"}   # people affected first (KRCS 26 Nov 2026)
-SOURCE_WORDS = [("CBS", r"\bcbs\b|community[- ]based|community volunteers?"),
+SOURCE_WORDS = [("CBS", r"\bcbs\b|\bussd\b|community[- ]based|community volunteers?"),
 	("IDSR", r"facilit|moh ?505|idsr|clinic|hospital|health cent"),
 	("Case Report", r"field reports?|\bchps?\b|mobile app|whatsapp|web reports?")]
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -160,7 +160,7 @@ def _model(q, diseases, places, counties):
 		'  measure: "count" (cases or reports), "affected" (people affected) or "deaths"\n'
 		'  by: "week", "month", "sub_county", "county", "disease" or "source" (what to break the figures down by; '
 		'"trend" or "over time" means "week")\n'
-		'  sources: list from ["Case Report", "CBS", "IDSR"] (field reports, community-based surveillance, MOH 505 facility reports)\n'
+		'  sources: list from ["Case Report", "CBS", "IDSR"] (field reports, USSD signals through the CBS platform, MOH 505 facility reports)\n'
 		'"My region", "my area", "here" mean the user\'s own area: leave places out. '
 		f"Today is {nowdate()}. The question may be in English or Kiswahili.")
 	body = {"model": _conf("kb_llm_model", DEFAULT_LLM), "stream": False, "format": "json", "think": False,
@@ -314,7 +314,7 @@ def _answer(q, form, how, diseases):
 
 	place_words = ", ".join(places) if places else (form.get("counties") or [None])[0] or area_words or "all areas"
 	disease_words = ", ".join(diseases[d]["name"] for d in chosen) if chosen else "All diseases"
-	source_words = ", ".join(de.SOURCES[s] for s in form.get("sources") or []) or "Reports (web, mobile, WhatsApp), CBS and MOH 505"
+	source_words = ", ".join(de.SOURCES[s] for s in form.get("sources") or []) or "Reports (web, mobile, WhatsApp), USSD and MOH 505"
 	understood = [
 		{"label": "Disease", "value": disease_words},
 		{"label": "Place", "value": place_words[0].upper() + place_words[1:]},
@@ -329,7 +329,7 @@ def _answer(q, form, how, diseases):
 	if not total:
 		notes.append("Nothing was reported for this.")
 	if not (form.get("sources") or []) and "source" not in (by, split):
-		notes.append("Reports (web, mobile, WhatsApp), CBS and MOH 505 are added together. Ask \"by source\" to see them apart.")
+		notes.append("Reports (web, mobile, WhatsApp), USSD and MOH 505 are added together. Ask \"by source\" to see them apart.")
 	return {
 		"question": q, "understood": understood, "understoodBy": how, "notes": notes,
 		"title": f"{MEASURES[measure]}: {disease_words} in {place_words}, by {BY[by].lower()}"

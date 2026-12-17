@@ -28,7 +28,7 @@ from surveillance.user_scope import locked_area
 
 VIEW = "view_analytics"
 CHANNELS = ["Mobile", "Web", "WhatsApp", "CBS", "EMR"]   # SMS and USSD are not used (KRCS, 16 Nov 2026)
-CHANNEL_LABEL = {"Mobile": "Mobile app", "EMR": "EMR (facility)"}
+CHANNEL_LABEL = {"Mobile": "Mobile app", "EMR": "EMR (facility)", "CBS": "USSD"}   # signals from the CBS platform arrive by USSD
 STATUSES = ["Awaiting review", "Investigating", "Closed", "Recorded"]
 REPORT_STATUS = {"Submitted": "Awaiting review", "Linked": "Awaiting review", "Reviewed": "Recorded", "Verified": "Awaiting review",
 	"Confirmed": "Investigating", "Escalated": "Investigating",

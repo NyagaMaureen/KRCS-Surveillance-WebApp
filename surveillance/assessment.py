@@ -20,7 +20,7 @@ HISTORY_DAYS = 90     # earlier events of the same disease in the area
 FACILITY_DAYS = 28    # MOH 505 arrives weekly and late, so look back a month
 CLOSED_STATUS = "Closed"
 SIGNAL, EVENT, WEEKLY = "Surveillance Signal", "Surveillance Event", "Weekly Count"
-SHORT = {"cbs": "CBS", "field": "Case Reports", "facility": "facility records"}
+SHORT = {"cbs": "CBS platform", "field": "Case Reports", "facility": "facility records"}
 SHOWN_ITEMS = 6       # event links shown per line
 MIN_SHARED_SIGNS = 2  # unclassified reports count as similar when they share this many reported signs
 
@@ -138,12 +138,12 @@ def _lanes(doc, disease, name):
 	info = _event_info({s.event for s in elsewhere if s.event})
 	place = doc.sub_county or "this area"
 	lanes = []
-	for key, source, label, who in (("cbs", "CBS", "Community platform (CBS)", "CBS"),
+	for key, source, label, who in (("cbs", "CBS", "CBS platform", "the CBS platform"),
 			("field", "Field", _field_label(doc), "Case Reports")):
 		mine_on = [s for s in on_event if s.source == source]
 		items = _items([s for s in elsewhere if s.source == source], info)
 		state, text = _lane_text(key, place, name, mine_on, items, who=who)
-		lanes.append({"key": key, "label": label, "short": "CBS" if key == "cbs" else label, "state": state, "text": text, "items": items[:SHOWN_ITEMS]})
+		lanes.append({"key": key, "label": label, "short": "CBS platform" if key == "cbs" else label, "state": state, "text": text, "items": items[:SHOWN_ITEMS]})
 	cases, deaths, latest, any_data, ever = _count_lane(doc, disease, FACILITY_DAYS)
 	emr_items = _items([s for s in elsewhere if s.source == "EMR"], info)
 	if not (ever or emr_items):

@@ -493,9 +493,9 @@ def _r37(f):
 		if f.sub_county and (s.sub_county or "").strip().lower() != f.sub_county:
 			continue
 		if not s.sub_county:
-			add("location", f"cbs-{s.ref}", f"CBS {s.ref}", f"No sub-county. Place given: {s.area or 'none'}.", "CBS", s.signal_date)
+			add("location", f"cbs-{s.ref}", f"USSD report {s.ref}", f"No sub-county. Place given: {s.area or 'none'}.", "CBS", s.signal_date)
 		if not s.disease or s.disease == "unclassified-illness":
-			add("unclassified", f"cbs-{s.ref}", f"CBS {s.ref}", "No disease matched.", "CBS", s.signal_date, s.sub_county or "")
+			add("unclassified", f"cbs-{s.ref}", f"USSD report {s.ref}", "No disease matched.", "CBS", s.signal_date, s.sub_county or "")
 
 	weeks = _period_weeks(f)
 	comp = _completeness(weeks, _scope_subs(f))
