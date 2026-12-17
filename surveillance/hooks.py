@@ -183,7 +183,8 @@ doc_events = {
 		"after_insert": "surveillance.fhw.on_referral_created",   # the facility's FHWs are told (KRCS 19 Nov 2026)
 	},
 	"Case Report": {
-		"validate": ["surveillance.case_report_rules.validate_complete", "surveillance.health_units.set_report_unit"],
+		"validate": ["surveillance.report_trust.enforce_server_fields",   # server sets reporter, place, status, channel (R63)
+			"surveillance.case_report_rules.validate_complete", "surveillance.health_units.set_report_unit"],
 		"on_update": ["surveillance.events.on_case_report", "surveillance.transcription.on_case_report",
 			"surveillance.evidence_files.on_case_report"],   # files sent from the app belong to their report (14 Dec 2026)
 		"on_trash": "surveillance.events.on_case_report_trash",
@@ -335,9 +336,15 @@ before_request = ["surveillance.account.before_request"]   # phone-number sign-i
 # Case Reports: CHPs (View Own Reports) only see the reports they submitted
 permission_query_conditions = {
 	"Case Report": "surveillance.report_access.case_report_query",
+	"Surveillance Event": "surveillance.event_access.event_query",   # same place rule as the Review Queue (SEC-12, SEC-42)
+	"Surveillance Signal": "surveillance.event_access.signal_query",
+	"Event Task": "surveillance.event_access.task_query",
 }
 has_permission = {
 	"Case Report": "surveillance.report_access.case_report_permission",
+	"Surveillance Event": "surveillance.event_access.event_permission",
+	"Surveillance Signal": "surveillance.event_access.signal_permission",
+	"Event Task": "surveillance.event_access.task_permission",
 }
 
 # Mobile app background sync: "Authorization: device <key>:<secret>" (one key per phone, see field_api)

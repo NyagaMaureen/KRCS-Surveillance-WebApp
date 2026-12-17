@@ -214,11 +214,13 @@ def create_report(doc):
 	# The reporter was identified by their WhatsApp number (or is the community account); acting as them
 	# makes them the owner. The previous user is always restored.
 	frappe.set_user(doc["reported_by"])  # nosemgrep
+	frappe.flags.krcs_trusted_report = True   # the WhatsApp channel itself: it sets channel and reporter (report_trust)
 	try:
 		report = frappe.get_doc(doc)
 		report.flags.ignore_mandatory = bool(incomplete)
 		report.insert(ignore_permissions=True)
 	finally:
+		frappe.flags.krcs_trusted_report = False
 		frappe.set_user(previous)  # nosemgrep
 	# Commit before the reporter is sent the reference, so a later error in this job can't undo the report.
 	frappe.db.commit()  # nosemgrep
