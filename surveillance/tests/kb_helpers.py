@@ -93,9 +93,10 @@ def fake_search_service(body):
 def kb_sandbox(**conf):
 	"""Patch models and point the Knowledge Base at a fresh collection; drop it afterwards."""
 	collection = f"kb_test_{uuid.uuid4().hex[:8]}"
-	saved = {k: frappe.conf.get(k) for k in ["kb_collection", "kb_reranker_model", *conf]}
+	saved = {k: frappe.conf.get(k) for k in ["kb_collection", "kb_reranker_model", "kb_general_enabled", *conf]}
 	frappe.conf["kb_collection"] = collection
 	frappe.conf["kb_reranker_model"] = "off"
+	frappe.conf["kb_general_enabled"] = 0   # triage and general answers (kb_general): off unless a test turns them on
 	for k, v in conf.items():
 		frappe.conf[k] = v
 	try:

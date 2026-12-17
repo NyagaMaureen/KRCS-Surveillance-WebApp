@@ -30,10 +30,11 @@ from surveillance.whatsapp.conversation.steps import choose, first_missing, miss
 from surveillance.whatsapp.messages import menu, text
 from surveillance.whatsapp.redact import redact
 
-# Shown, as in the app. A trusted-website answer (trusted_source) is also passed to the desk, as the Knowledge Base
-# marks it escalated. Anything else is not shown and is passed to the desk: no answer (not_found) and approved
+# Shown, as in the app. A trusted-website answer (trusted_source) and an urgent reply (urgent: the emergency numbers)
+# are also passed to the desk, as the Knowledge Base marks them escalated: one alert per question. A general answer
+# (general) carries its own label: general information, not official KRCS guidance. Anything else is not shown and is passed to the desk: no answer (not_found) and approved
 # documents that disagree (conflict); the person gets a fixed reply that doesn't show the desk's numbers.
-ANSWERED = ("verbatim", "public", "summary", "trusted_source")
+ANSWERED = ("verbatim", "public", "summary", "trusted_source", "general", "urgent")
 
 
 def _ask_options(s, ctx):

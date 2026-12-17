@@ -55,6 +55,7 @@ ESCALATION_REASONS = {
 	"model_not_in_sources": "No approved answer found",
 	"public_safety": "Approved answer not suitable for the public",
 	"conflict": "Approved documents disagree",
+	"urgent": "Urgent: may be an emergency (the person was given the emergency numbers)",
 	"low_confidence": "No confident answer found",
 	"ambiguous": "Question could mean several things",
 	"missing_capability": "Asker lacks access to this answer",

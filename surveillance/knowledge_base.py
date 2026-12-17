@@ -39,6 +39,7 @@ Site config (bench --site <site> set-config <key> <value>):
     kb_min_rerank_score   default 0.15 (below this the question is treated as not covered)
     kb_score_high         default 0.60  (dense score at or above = confidence "high")
     kb_score_low          default 0.45  (dense score below = confidence "low")
+    kb_general_*          question triage and general answers: see surveillance.kb_general
 """
 import hashlib
 import json
@@ -52,7 +53,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, getdate, now_datetime, today
 
-from surveillance import kb_access, kb_claude, kb_grounding, kb_ops, kb_safety, kb_trusted
+from surveillance import kb_access, kb_claude, kb_general, kb_grounding, kb_ops, kb_safety, kb_trusted
 from surveillance.capabilities import has_capability, require_capability
 from surveillance.kb_access import KBAccessDenied  # noqa: F401  (re-exported for callers and tests)
 
@@ -1328,7 +1329,11 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 	               checked, then {stream_id, delta: <final text>} and {stream_id, done: true}. Unchecked model
 	               output is never streamed.
 	Returns {query, answer, mode, sources, used_sources, detected_disease, language, took_ms, escalated, ...}
-	mode in the reply: "verbatim" | "summary" | "public" | "not_found" | "conflict"
+	mode in the reply: "verbatim" | "summary" | "public" | "trusted_source" | "general" | "urgent" | "not_found" |
+	               "conflict"
+	Triage and general answers (surveillance.kb_general, decision 17 Dec 2026): the question is triaged first; an
+	urgent one gets a fixed reply ("urgent") and is passed to the desk. When neither the documents nor the trusted
+	websites answer, a short labelled general answer ("general") may be given before passing the question on.
 	"""
 	started = time.monotonic()
 	audit = _Audit("kb_ask", "Conversation", query, language, correlation_id, channel or "Web")
@@ -1352,17 +1357,23 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 	if not hist and cint(_conf("kb_trust_client_history", 0)):
 		hist = _history_messages(history)
 
+	# triage first (kb_general): urgent stops here; otherwise its search_query is what the documents are searched with
+	tri = kb_general.triage(query, [] if ctx.get("public_only") else frappe.get_roles(), audit.correlation_id)
+	if tri:
+		audit.fields["trace"] = {"triage": kb_general.trace(tri)}
+	urgent = bool(tri) and tri["decision"] == "urgent"
+
 	# short follow-ups ("what about children?") are searched together with the previous question
 	last_user = next((m["content"] for m in reversed(hist) if m["role"] == "user"), "")
-	search_q = f"{last_user} {query}" if last_user and len(query.split()) <= 6 else query
+	search_q = f"{last_user} {query}" if last_user and len(query.split()) <= 6 else ((tri or {}).get("search_query") or query)
 	# with Claude: it reads the question first (what the person needs, which disease, which level), the search uses
 	# that, and it writes the answer from the passages that are relevant (docs first, the web only if they do not answer)
 	use_claude = kb_claude.enabled()
 	claude_writes = use_claude and mode != "verbatim" and not ctx.get("public_only") and summary_allowed(ctx)
-	about = kb_claude.understand(query, hist) if claude_writes else None
+	about = kb_claude.understand(query, hist) if claude_writes and not urgent else None
 	try:
-		detected, ranked, reranked = _retrieve(search_q, ctx, category, disease, language,
-			CLAUDE_PASSAGES if claude_writes else CONTEXT_PASSAGES, expanded=about)
+		detected, ranked, reranked = (None, [], False) if urgent else _retrieve(search_q, ctx, category, disease,
+			language, CLAUDE_PASSAGES if claude_writes else CONTEXT_PASSAGES, expanded=about)
 	except KBUnavailable as e:
 		audit.failed(e)
 		raise
@@ -1392,6 +1403,23 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 
 	level = kb_grounding.level_of(query, frappe.get_roles())
 
+	if urgent:
+		contact = escalation_contact()
+		kb_general.alert_desk(query, tri["kind"], audit.fields["channel"], ctx.get("user") or frappe.session.user)
+		return finish(kb_general.urgent_reply(tri["kind"], language, bool(contact)), "urgent", [], [], [],
+			reason=f"urgent:{tri['kind']}", outcome="Escalated", escalate=True)
+
+	def general(trace, reason):
+		"""A short labelled general answer when nothing approved or trusted answered (kb_general), or None."""
+		if not tri or tri["decision"] != "answer" or not kb_general.general_allowed(ctx):
+			return None
+		g = kb_general.general_answer(query, kb_general.language_code(tri, language), audit.correlation_id)
+		audit.fields.setdefault("trace", {})["general"] = {k: g.get(k) for k in ("ok", "reason", "flags", "model",
+			"latency_ms", "language") if g.get(k) not in (None, "", [])}
+		if not g.get("ok"):
+			return None
+		return finish(g["text"].strip(), "general", [], [], trace, reason=f"{reason}|general", outcome="General")
+
 	def no_match(trace, reason):
 		# approved KRCS documents did not answer: try the trusted external sources this person may use (kb_trusted),
 		# clearly labelled: the trusted websites first, PubMed last
@@ -1399,6 +1427,9 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 		if ext:
 			return finish(ext["answer"], "trusted_source", ext["sources"], [s["n"] for s in ext["sources"]], trace,
 				reason=f"{reason}|trusted:{','.join(ext['names'])}", outcome="Escalated", escalate=True)
+		answered = general(trace, reason)
+		if answered:
+			return answered
 		contact = escalation_contact()
 		answer = kb_grounding.NO_MATCH[language].format(contact=contact) if contact else kb_grounding.NO_MATCH_NO_DESK[language]
 		return finish(answer, "not_found", [], [], trace, reason=reason, escalate=True)
@@ -1441,7 +1472,8 @@ def ask(query, language=None, history=None, stream_id=None, category=None, disea
 		safe = [s for s in sources if kb_safety.is_safe(s["text"])]
 		answer = kb_safety.public_reply([safe[0]["text"]] if safe else [], language)
 		if not safe:
-			return finish(answer, "not_found", [], [], trace, reason="public_safety", outcome="Escalated", escalate=True)
+			return general(trace, "public_safety") or finish(answer, "not_found", [], [], trace, reason="public_safety",
+				outcome="Escalated", escalate=True)
 		return finish(answer, "public", safe[:1], [safe[0]["n"]], trace, **extra)
 
 	def give_verbatim(reason=None, **log):

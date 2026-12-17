@@ -63,6 +63,8 @@ export default function KbAnswer({ result, onFeedback }) {
     verbatim: 'KRCS approved guidance',
     summary: 'From KRCS approved guidance',
     public: 'KRCS approved guidance',
+    general: 'General information · not official KRCS guidance',
+    urgent: 'Urgent · passed to the KRCS team',
     trusted_source: `${externalNames.length && externalNames.every((n) => n === 'PubMed') ? 'Published research' : 'Trusted source'} · ${externalNames.join(', ') || 'external'}`,
   }
 
