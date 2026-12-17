@@ -27,7 +27,9 @@ DOCTYPE = "Chatbot Query Log"
 VIEW = "view_chatbot_logs"
 HANDLE = "handle_chatbot_escalations"
 CHANNELS = ("Web", "Mobile", "WhatsApp", "SMS", "USSD", "API")
-OUTCOMES = ("Matched", "No Match", "Restricted", "Escalated", "Conflict", "Clarify", "Routed", "Info", "Error")
+OUTCOMES = ("Matched", "No Match", "Restricted", "Escalated", "Conflict", "Clarify", "Routed", "Info", "General", "Error")
+# General: a short labelled general answer (kb_general), not from approved content: a guidance question that is
+# neither matched nor escalated.
 ESCALATION_STATUSES = ("Open", "In Progress", "Answered", "Closed")
 # Outcomes that count as "answered from approved content" for the match rate.
 MATCHED = {"Matched"}
@@ -231,6 +233,8 @@ def get_metrics(from_date=None, to_date=None, channel=None):
 		"escalation_rate": _pct(len(escalated), len(guidance)), "escalation_target": 25,
 		"denied": sum(1 for r in rows if r.access_decision == "DENY"),
 		"generated_answers": sum(1 for r in rows if r.answer_mode in ("answer", "summary")),
+		"general_answers": sum(1 for r in rows if r.answer_mode == "general"),
+		"urgent": sum(1 for r in rows if r.answer_mode == "urgent"),
 		"public_restricted_leaks": leaks,
 		"open_escalations": frappe.db.count(DOCTYPE, {"escalation_status": ["in", ["Open", "In Progress"]]}),
 		"p50_latency_ms": lat[len(lat) // 2] if lat else None,

@@ -229,6 +229,24 @@ class FakeKnowledge:
 				"escalated": True,
 				"reason": "no_results|trusted:WHO",
 			}
+		if "convulsing" in q:
+			return {
+				"mode": "urgent",
+				"answer": "**This may be serious.** Go to the nearest health facility now or call **999** / **112**.",
+				"sources": [],
+				"used_sources": [],
+				"escalated": True,
+				"reason": "urgent:danger_sign",
+			}
+		if "wash hands" in q:
+			return {
+				"mode": "general",
+				"answer": "Washing hands with soap removes germs.\n\nGeneral information, not official KRCS guidance.",
+				"sources": [],
+				"used_sources": [],
+				"escalated": False,
+				"reason": "no_results|general",
+			}
 		if "summary" in q:
 			return {
 				"mode": "summary",
@@ -1155,6 +1173,29 @@ class TestConversation(FrappeTestCase):
 		self.assertIn("*From WHO*\n\nBoil water for one minute [1]. See WHO water (https://who.int/water).", h.bodies())
 		self.assertIn("_Source: [1] Drinking water, WHO, https://who.int/water_", h.bodies())
 		self.assertEqual(h.escalated[0]["reason"], "no_results|trusted:WHO")
+
+	def test_a_general_answer_is_shown_with_its_label_and_not_passed_on(self):
+		for phone in (STAFF, PUBLIC):
+			h = Harness(self, phone, knowledge=FakeKnowledge())
+			if phone == STAFF:
+				start(h, "staff")
+				h.tap("Ask a question")
+			else:
+				h.say("hi")
+				h.tap("Ask")
+			h.say("why wash hands with soap")
+			self.assertIn(
+				"Washing hands with soap removes germs.\n\nGeneral information, not official KRCS guidance.", h.bodies()
+			)
+			self.assertEqual(h.escalated, [])
+
+	def test_an_urgent_question_gets_the_emergency_reply_and_one_alert_to_the_desk(self):
+		h = Harness(self, STAFF, knowledge=FakeKnowledge())
+		start(h, "staff")
+		h.tap("Ask a question")
+		h.say("my child is convulsing")
+		self.assertIn("*This may be serious.* Go to the nearest health facility now or call *999* / *112*.", h.bodies())
+		self.assertEqual([e["reason"] for e in h.escalated], ["urgent:danger_sign"])
 
 	def test_a_written_answer_is_shown_as_the_app_shows_it(self):
 		h = Harness(self, STAFF, knowledge=FakeKnowledge())
