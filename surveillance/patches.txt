@@ -56,3 +56,4 @@ surveillance.patches.remove_idsr_edge_note
 surveillance.patches.reporter_read_seconds_default
 surveillance.patches.rename_surveillance_officer_role
 surveillance.patches.community_performance_permission
+surveillance.patches.symptom_icons

@@ -7,6 +7,7 @@
  "field_order": [
   "symptom_name",
   "category",
+  "icon",
   "icd11_range"
  ],
  "fields": [
@@ -27,6 +28,13 @@
    "reqd": 1
   },
   {
+   "fieldname": "icon",
+   "fieldtype": "Select",
+   "label": "Icon",
+   "options": "\nCough\nRunny nose\nHeadache\nFever\nVomiting\nDiarrhoea\nBloody stool\nDehydration\nAbdominal pain\nChest pain\nBody pain\nJoint pain\nDifficulty breathing\nChills\nFatigue\nConfusion\nStiff neck\nSwollen glands\nWeakness\nBulging soft spot\nBleeding\nRed eyes\nYellow eyes or skin\nSkin sore\nSkin lesions\nRash\nItching\nSwelling\nOther",
+   "description": "The picture shown beside this symptom on the report form. Leave empty to match by name; Other shows a person with a plus."
+  },
+  {
    "fieldname": "icd11_range",
    "fieldtype": "Data",
    "label": "ICD-11 Range"
@@ -35,7 +43,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-05 11:09:35.241261",
+ "modified": "2026-12-16 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Surveillance",
  "name": "Symptom",
